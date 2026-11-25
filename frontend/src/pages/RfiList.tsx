@@ -2,10 +2,10 @@ import { useId, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/AuthContext';
-import { SME } from '../auth/roles';
+import { STAFF, SME } from '../auth/roles';
 import { createRfi, listRfis, rfiKeys, type RfiScope } from '../api/rfis';
 import { ErrorAlert } from '../components/ErrorAlert';
-import { StatusBadge } from '../components/StatusBadge';
+import { hasResponses, StatusBadge } from '../components/StatusBadge';
 import { formatLocal } from '../components/formatDate';
 
 const TABS: Array<{ scope: RfiScope; label: string }> = [
@@ -69,6 +69,7 @@ export function RfiList() {
   const [scope, setScope] = useState<RfiScope>('active');
   const [creating, setCreating] = useState(false);
   const isSme = !!user?.roles.includes(SME);
+  const isStaff = !!user?.roles.some((r) => STAFF.includes(r));
   const list = useQuery({ queryKey: rfiKeys.list(scope), queryFn: () => listRfis(scope) });
 
   return (
@@ -109,6 +110,9 @@ export function RfiList() {
                 <th scope="col">Title</th>
                 <th scope="col">Status</th>
                 <th scope="col">Closes</th>
+                <th scope="col">
+                  <span className="visually-hidden">Responses</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -122,6 +126,13 @@ export function RfiList() {
                     <StatusBadge status={r.status} />
                   </td>
                   <td>{formatLocal(r.closeAt)}</td>
+                  <td>
+                    {isStaff && hasResponses(r.status) && (
+                      <Link to={`/rfis/${r.id}/responses`} aria-label={`Responses for ${r.title}`}>
+                        Responses
+                      </Link>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

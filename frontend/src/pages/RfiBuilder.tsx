@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/AuthContext';
-import { LEGAL, SME } from '../auth/roles';
+import { LEGAL, SME, STAFF } from '../auth/roles';
 import {
   getRfi,
   promoteQuestion,
@@ -16,7 +16,8 @@ import {
 import { ErrorAlert } from '../components/ErrorAlert';
 import { RetryableLazy } from '../components/RetryableLazy';
 import { QuestionBankPicker } from '../components/QuestionBankPicker';
-import { StatusBadge } from '../components/StatusBadge';
+import { AuditTimeline } from '../components/AuditTimeline';
+import { hasResponses, StatusBadge } from '../components/StatusBadge';
 import { collectQuestions, parseObject } from '../components/surveyJson';
 import { formatLocal } from '../components/formatDate';
 import { useUnsavedGuard } from '../components/useUnsavedGuard';
@@ -131,6 +132,11 @@ export function RfiBuilder() {
       </p>
       {rfi.description && <p>{rfi.description}</p>}
       <p className="muted">Closes: {formatLocal(rfi.closeAt)}</p>
+      {hasResponses(s) && roles.some((r) => STAFF.includes(r)) && (
+        <p>
+          <Link to={`/rfis/${rfi.id}/responses`}>View responses</Link>
+        </p>
+      )}
 
       {rfi.lastReturnComment && s === 'DRAFT' && (
         <div role="status" aria-label="Returned by Legal" className="banner">
@@ -233,6 +239,8 @@ export function RfiBuilder() {
           confirmMessage={s === 'APPROVED' ? REOPEN_WARNING : undefined}
         />
       )}
+
+      <AuditTimeline rfiId={id} />
     </section>
   );
 }

@@ -20,6 +20,7 @@ vi.mock('../api/rfis', async (orig) => {
     promoteQuestion: vi.fn(),
     addBankQuestions: vi.fn(),
     listBank: vi.fn(() => Promise.resolve([])),
+    getHistory: vi.fn(() => Promise.resolve([])),
   };
 });
 
@@ -74,6 +75,22 @@ const loaded = () => screen.findByTestId('creator');
 beforeEach(() => vi.clearAllMocks());
 
 describe('RfiBuilder', () => {
+  it('embeds the audit timeline and links to responses once published', async () => {
+    vi.mocked(rfisApi.getHistory).mockResolvedValueOnce([
+      { seq: 1, at: '2026-03-01T10:00:00Z', actorId: 'abcdef123456', action: 'RFI_CREATED', detail: null },
+    ]);
+    renderBuilder(['legal_role'], rfi('PUBLISHED'));
+    await loaded();
+    expect(await screen.findByText('RFI_CREATED')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View responses' })).toHaveAttribute('href', '/rfis/r1/responses');
+  });
+
+  it('does not link to responses before publication', async () => {
+    renderBuilder(['legal_role'], rfi('APPROVED'));
+    await loaded();
+    expect(screen.queryByRole('link', { name: 'View responses' })).toBeNull();
+  });
+
   it('Builder_showsSubmitButton_forSmeOnDraft', async () => {
     renderBuilder(['sme_role'], rfi('DRAFT'));
     await loaded();

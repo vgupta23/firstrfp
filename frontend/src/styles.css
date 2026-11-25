@@ -32,3 +32,15 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 table { border-collapse: collapse; width: 100%; background: #fff; }
 th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border); }
 .bank-list { list-style: none; padding: 0; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.timeline {
+  padding-left: 1.25rem;
+}

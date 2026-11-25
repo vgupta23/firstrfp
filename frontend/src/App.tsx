@@ -6,6 +6,7 @@ import { ADMIN, LEGAL, STAFF, VENDOR } from './auth/roles';
 import { Layout } from './layout/Layout';
 import { Home } from './pages/Home';
 import { RfiBuilder } from './pages/RfiBuilder';
+import { RfiResponses } from './pages/RfiResponses';
 import { RfiList } from './pages/RfiList';
 import { Register } from './pages/Register';
 import { Stub } from './pages/Stub';
@@ -23,6 +24,7 @@ export function AppRoutes() {
           <Route path="/" element={<Home />} />
           <Route path="/rfis" element={guardedEl(STAFF, <RfiList />)} />
           <Route path="/rfis/:id" element={guardedEl(STAFF, <RfiBuilder />)} />
+          <Route path="/rfis/:id/responses" element={guardedEl(STAFF, <RfiResponses />)} />
           <Route path="/vendors" element={guarded([LEGAL, ADMIN], 'Vendors')} />
           <Route path="/bank" element={guarded(STAFF, 'Question bank')} />
           <Route path="/admin" element={guarded([ADMIN], 'Admin')} />

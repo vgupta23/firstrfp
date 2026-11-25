@@ -39,7 +39,36 @@ export interface PromoteInput {
   tags?: string[];
 }
 
+export interface StaffResponse {
+  id: string;
+  rfiId: string;
+  vendorId: string;
+  vendorName: string;
+  versionId: string;
+  answersJson: string;
+  submittedAt: string;
+  updatedAt: string;
+}
+
+export interface RfiVersion {
+  id: string;
+  versionNo: number;
+  approvedAt: string;
+  surveyJson: string;
+}
+
+export interface AuditEntry {
+  seq: number;
+  at: string;
+  actorId: string | null;
+  action: string;
+  detail: Record<string, unknown> | null;
+}
+
 export const rfiKeys = {
+  responses: (id: string) => ['rfis', 'responses', id] as const,
+  versions: (id: string) => ['rfis', 'versions', id] as const,
+  history: (id: string) => ['rfis', 'history', id] as const,
   all: ['rfis'] as const,
   list: (scope: RfiScope) => ['rfis', 'list', scope] as const,
   detail: (id: string) => ['rfis', 'detail', id] as const,
@@ -68,3 +97,7 @@ export function listBank(category: string, q: string): Promise<BankQuestion[]> {
   const qs = p.toString();
   return api<BankQuestion[]>(`/api/bank${qs ? `?${qs}` : ''}`);
 }
+
+export const listResponses = (id: string) => api<StaffResponse[]>(`/api/rfis/${seg(id)}/responses`);
+export const listVersions = (id: string) => api<RfiVersion[]>(`/api/rfis/${seg(id)}/versions`);
+export const getHistory = (id: string) => api<AuditEntry[]>(`/api/rfis/${seg(id)}/history`);
