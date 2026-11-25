@@ -67,4 +67,42 @@ class KeycloakAdminClientIT {
         assertThat(client.findEmailsByRole("legal_role")).contains("legal@example.com").doesNotContain("sme@example.com");
         assertThat(client.findEmailsByRole("sme_role")).contains("sme@example.com").doesNotContain("legal@example.com");
     }
+
+    @Test
+    void internalUsers_createListSetRolesEnable_andVendorsExcluded() {
+        String email = "it-int-" + UUID.randomUUID() + "@example.com";
+        String id = client.createInternalUser(email, "It", "Internal", "sme_role");
+        String vendorEmail = "it-ven-" + UUID.randomUUID() + "@example.com";
+        String vendorId = client.createVendorUser(vendorEmail, "It", "Vendor");
+        try {
+            assertThatThrownBy(() -> client.createInternalUser(email, "It", "Again", "sme_role"))
+                    .isInstanceOf(KeycloakUserExistsException.class);
+            KeycloakUserInfo info = client.findUserByEmail(email).orElseThrow();
+            assertThat(info.roles()).containsExactly("sme_role");
+            assertThat(info.requiredActions()).containsExactlyInAnyOrder("VERIFY_EMAIL", "UPDATE_PASSWORD");
+
+            var all = client.listInternalUsers(0, 100);
+            assertThat(all).extracting(u -> u.email()).contains("sme@example.com", "legal@example.com", email)
+                    .doesNotContain(vendorEmail);
+            assertThat(client.listInternalUsers(0, 1)).hasSize(1);
+            assertThat(client.listInternalUsers(1, 1)).hasSize(1)
+                    .first().isNotEqualTo(client.listInternalUsers(0, 1).get(0));
+
+            client.setInternalRoles(id, java.util.Set.of("legal_role", "admin_role"));
+            assertThat(client.findUserById(id).orElseThrow().roles()).containsExactlyInAnyOrder("legal_role", "admin_role");
+            client.setInternalRoles(id, java.util.Set.of("legal_role"));
+            assertThat(client.findUserById(id).orElseThrow().roles()).containsExactly("legal_role");
+
+            client.setUserEnabled(id, false);
+            assertThat(client.findUserById(id).orElseThrow().enabled()).isFalse();
+            client.setUserEnabled(id, true);
+            assertThat(client.findUserById(id).orElseThrow().enabled()).isTrue();
+
+            assertThat(client.findUserById(vendorId).orElseThrow().roles()).containsExactly("vendor_role");
+            assertThat(client.findUserById(UUID.randomUUID().toString())).isEmpty();
+        } finally {
+            client.deleteUser(id);
+            client.deleteUser(vendorId);
+        }
+    }
 }

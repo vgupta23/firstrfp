@@ -32,6 +32,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/public/vendor-registration").permitAll()
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN_ROLE")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(jwtConverter())))
                 .addFilterAfter(new UserSyncFilter(users), BearerTokenAuthenticationFilter.class);
