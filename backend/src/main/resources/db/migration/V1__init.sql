@@ -53,14 +53,17 @@ CREATE TABLE rfis (
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now(),
     published_at timestamptz,
-    closed_at   timestamptz
+    closed_at   timestamptz,
+    last_return_comment text
 );
 
 CREATE TABLE rfi_versions (
     id         uuid PRIMARY KEY,
     rfi_id     uuid NOT NULL REFERENCES rfis (id),
     version_no integer NOT NULL,
-    questions  jsonb NOT NULL,
+    survey_json jsonb NOT NULL,
+    approved_by uuid NOT NULL REFERENCES users (id),
+    approved_at timestamptz NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (rfi_id, version_no)
 );

@@ -11,7 +11,9 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -35,10 +37,69 @@ public class RfiController {
     public record PromoteRequest(
             @NotBlank String questionName, @Size(max = 128) String category, List<@Size(max = 64) String> tags) {}
 
-    private final RfiService service;
+    public record ReturnRequest(String comment) {}
 
-    public RfiController(RfiService service) {
+    public record AuditEntryResponse(Long seq, java.time.Instant at, UUID actorId, String action,
+            java.util.Map<String, Object> detail) {
+        static AuditEntryResponse from(com.rfiportal.audit.AuditLog a) {
+            return new AuditEntryResponse(a.getSeq(), a.getAt(), a.getActorId(), a.getAction(), a.getDetail());
+        }
+    }
+
+    private final RfiService service;
+    private final RfiWorkflowService workflow;
+
+    public RfiController(RfiService service, RfiWorkflowService workflow) {
         this.service = service;
+        this.workflow = workflow;
+    }
+
+    @GetMapping
+    @PreAuthorize("hasAnyRole('SME_ROLE','LEGAL_ROLE','ADMIN_ROLE')")
+    public List<RfiResponse> list(@RequestParam(defaultValue = "active") String scope) {
+        return workflow.list(scope).stream().map(RfiResponse::from).toList();
+    }
+
+    @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('SME_ROLE','LEGAL_ROLE','ADMIN_ROLE')")
+    public RfiResponse get(@PathVariable UUID id) {
+        return RfiResponse.from(workflow.get(id));
+    }
+
+    @GetMapping("/{id}/history")
+    @PreAuthorize("hasAnyRole('SME_ROLE','LEGAL_ROLE','ADMIN_ROLE')")
+    public List<AuditEntryResponse> history(CurrentUser me, @PathVariable UUID id) {
+        return workflow.history(me, id).stream().map(AuditEntryResponse::from).toList();
+    }
+
+    @PostMapping("/{id}/submit")
+    @PreAuthorize("hasRole('SME_ROLE')")
+    public RfiResponse submit(CurrentUser me, @PathVariable UUID id) {
+        return RfiResponse.from(workflow.submit(me, id));
+    }
+
+    @PostMapping("/{id}/approve")
+    @PreAuthorize("hasRole('LEGAL_ROLE')")
+    public RfiResponse approve(CurrentUser me, @PathVariable UUID id) {
+        return RfiResponse.from(workflow.approve(me, id));
+    }
+
+    @PostMapping("/{id}/return")
+    @PreAuthorize("hasRole('LEGAL_ROLE')")
+    public RfiResponse returnToDraft(CurrentUser me, @PathVariable UUID id, @RequestBody ReturnRequest req) {
+        return RfiResponse.from(workflow.returnToDraft(me, id, req.comment()));
+    }
+
+    @PostMapping("/{id}/publish")
+    @PreAuthorize("hasRole('SME_ROLE')")
+    public RfiResponse publish(CurrentUser me, @PathVariable UUID id) {
+        return RfiResponse.from(workflow.publish(me, id));
+    }
+
+    @PostMapping("/{id}/close")
+    @PreAuthorize("hasRole('SME_ROLE')")
+    public RfiResponse close(CurrentUser me, @PathVariable UUID id) {
+        return RfiResponse.from(workflow.close(me, id));
     }
 
     @PostMapping

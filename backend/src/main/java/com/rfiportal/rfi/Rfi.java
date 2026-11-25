@@ -44,6 +44,9 @@ public class Rfi {
     @Column(name = "close_at")
     private Instant closeAt;
 
+    @Column(name = "last_return_comment", columnDefinition = "text")
+    private String lastReturnComment;
+
     protected Rfi() {}
 
     public Rfi(String rfiNumber, String title, String description, UUID createdBy, Instant createdAt, Instant closeAt) {
@@ -57,6 +60,7 @@ public class Rfi {
     }
 
     void replaceSurvey(String surveyJson) { this.surveyJson = surveyJson; }
+    void setLastReturnComment(String c) { this.lastReturnComment = c; }
     void changeStatus(RfiStatus status) { this.status = status; }
 
     public UUID getId() { return id; }
@@ -68,4 +72,5 @@ public class Rfi {
     public String getSurveyJson() { return surveyJson; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getCloseAt() { return closeAt; }
+    public String getLastReturnComment() { return lastReturnComment; }
 }

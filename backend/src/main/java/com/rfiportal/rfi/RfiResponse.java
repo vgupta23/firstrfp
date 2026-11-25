@@ -12,10 +12,11 @@ public record RfiResponse(
         UUID createdBy,
         String surveyJson,
         Instant createdAt,
-        Instant closeAt) {
+        Instant closeAt,
+        String lastReturnComment) {
 
     public static RfiResponse from(Rfi r) {
         return new RfiResponse(r.getId(), r.getRfiNumber(), r.getTitle(), r.getDescription(), r.getStatus(),
-                r.getCreatedBy(), r.getSurveyJson(), r.getCreatedAt(), r.getCloseAt());
+                r.getCreatedBy(), r.getSurveyJson(), r.getCreatedAt(), r.getCloseAt(), r.getLastReturnComment());
     }
 }

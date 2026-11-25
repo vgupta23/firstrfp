@@ -1,0 +1,15 @@
+package com.rfiportal.notify;
+
+import java.util.UUID;
+
+/** Domain events published inside the originating transaction; listeners (Task 10) use AFTER_COMMIT. */
+public final class DomainEvents {
+
+    private DomainEvents() {}
+
+    public record RfiSubmitted(UUID rfiId) {}
+    public record RfiApproved(UUID rfiId) {}
+    public record RfiReturned(UUID rfiId) {}
+    public record RfiPublished(UUID rfiId) {}
+    public record RfiClosed(UUID rfiId) {}
+}
