@@ -1,0 +1,68 @@
+package com.rfiportal.rfi;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+@Entity
+@Table(name = "rfis")
+public class Rfi {
+
+    @Id
+    private UUID id;
+
+    @Column(name = "rfi_number", nullable = false, unique = true, length = 32)
+    private String rfiNumber;
+
+    @Column(nullable = false, length = 512)
+    private String title;
+
+    @Column(columnDefinition = "text")
+    private String description;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 32)
+    private RfiStatus status = RfiStatus.DRAFT;
+
+    @Column(name = "created_by", nullable = false)
+    private UUID createdBy;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "survey_json", nullable = false, columnDefinition = "jsonb")
+    private String surveyJson = "{}";
+
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt;
+
+    @Column(name = "close_at")
+    private Instant closeAt;
+
+    protected Rfi() {}
+
+    public Rfi(String rfiNumber, String title, String description, UUID createdBy, Instant createdAt, Instant closeAt) {
+        this.id = UUID.randomUUID();
+        this.rfiNumber = rfiNumber;
+        this.title = title;
+        this.description = description;
+        this.createdBy = createdBy;
+        this.createdAt = createdAt;
+        this.closeAt = closeAt;
+    }
+
+    public UUID getId() { return id; }
+    public String getRfiNumber() { return rfiNumber; }
+    public String getTitle() { return title; }
+    public String getDescription() { return description; }
+    public RfiStatus getStatus() { return status; }
+    public UUID getCreatedBy() { return createdBy; }
+    public String getSurveyJson() { return surveyJson; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getCloseAt() { return closeAt; }
+}

@@ -45,8 +45,10 @@ CREATE TABLE rfis (
     title       varchar(512) NOT NULL,
     status      varchar(32) NOT NULL DEFAULT 'DRAFT'
         CHECK (status IN ('DRAFT','LEGAL_REVIEW','APPROVED','PUBLISHED','CLOSED')),
-    owner_id    uuid NOT NULL REFERENCES users (id),
-    definition  jsonb NOT NULL DEFAULT '{}'::jsonb,
+    description text,
+    created_by  uuid NOT NULL REFERENCES users (id),
+    survey_json jsonb NOT NULL DEFAULT '{}'::jsonb,
+    close_at    timestamptz,
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now(),
     published_at timestamptz,
@@ -89,5 +91,5 @@ CREATE INDEX audit_log_entity_idx ON audit_log (entity_type, entity_id);
 
 CREATE TABLE rfi_counter (
     year     integer PRIMARY KEY,
-    last_seq integer NOT NULL DEFAULT 0
+    last     integer NOT NULL DEFAULT 0
 );
