@@ -1,0 +1,204 @@
+import { useRef, useState, type FormEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  updateVendorProfile,
+  uploadVendorDocument,
+  vendorKeys,
+  type DocumentType,
+  type VendorProfile as Profile,
+} from '../../api/vendor';
+import { ErrorAlert } from '../../components/ErrorAlert';
+import { formatLocal } from '../../components/formatDate';
+import { STATUS_LABELS, useVendorProfile } from './common';
+import { ProfileFields } from './ProfileFields';
+import {
+  formFromProfile,
+  toProfileUpdate,
+  validateForm,
+  type FormErrors,
+  type ProfileFormState,
+} from './profileForm';
+
+const EDITABLE = ['REGISTERED', 'DOCS_SUBMITTED', 'REJECTED'];
+const MAX_BYTES = 10 * 1024 * 1024;
+const ALLOWED_EXT = ['pdf', 'png', 'jpg', 'jpeg'];
+const ALLOWED_MIME = ['application/pdf', 'image/png', 'image/jpeg'];
+const DOC_LABELS: Record<DocumentType, string> = { NDA: 'NDA', CREDIT_CHECK: 'Credit check', OTHER: 'Other' };
+
+/** Mirrors the backend's DocumentValidator limits; returns an error message or null. */
+export function checkFile(file: File): string | null {
+  const ext = file.name.includes('.') ? file.name.split('.').pop()!.toLowerCase() : '';
+  if (!ALLOWED_EXT.includes(ext) || (file.type && !ALLOWED_MIME.includes(file.type))) {
+    return 'Only PDF, PNG or JPG files are accepted.';
+  }
+  if (file.size > MAX_BYTES) return 'The file is larger than 10 MB.';
+  if (file.size === 0) return 'The file is empty.';
+  return null;
+}
+
+function Summary({ p }: { p: Profile }) {
+  return (
+    <section className="panel" aria-label="Company summary">
+      <h2>Company</h2>
+      <p>
+        Status: <span className="badge">{STATUS_LABELS[p.status]}</span>
+      </p>
+      {p.status === 'REJECTED' && p.decisionNote && (
+        <p className="banner">Legal&apos;s note: {p.decisionNote}</p>
+      )}
+      <dl>
+        <dt>Legal business name</dt>
+        <dd>{p.legalName}</dd>
+        <dt>Tax ID</dt>
+        <dd>{p.taxIdLast4 ? `•••• ${p.taxIdLast4}` : '—'}</dd>
+        <dt>Login email</dt>
+        <dd>{p.contactEmail}</dd>
+      </dl>
+    </section>
+  );
+}
+
+function ProfileEdit({ p }: { p: Profile }) {
+  const qc = useQueryClient();
+  const editable = EDITABLE.includes(p.status);
+  const [form, setForm] = useState<ProfileFormState>(() => formFromProfile(p));
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [saved, setSaved] = useState(false);
+  const save = useMutation({
+    mutationFn: updateVendorProfile,
+    onSuccess: (updated) => {
+      qc.setQueryData(vendorKeys.profile, updated);
+      setSaved(true);
+    },
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setSaved(false);
+    const found = validateForm(form, { registration: false });
+    setErrors(found);
+    if (Object.keys(found).length === 0) save.mutate(toProfileUpdate(form));
+  };
+  return (
+    <form onSubmit={submit} noValidate aria-label="Company profile" className="panel">
+      <h2>Edit profile</h2>
+      {!editable && (
+        <p className="banner">
+          Your profile can no longer be edited while your status is {STATUS_LABELS[p.status]}. Contact Legal if
+          something needs to change.
+        </p>
+      )}
+      <ProfileFields value={form} onChange={setForm} errors={errors} registration={false} disabled={!editable} />
+      <ErrorAlert error={save.error} />
+      {saved && <p role="status">Profile saved.</p>}
+      {editable && (
+        <button type="submit" disabled={save.isPending}>
+          Save profile
+        </button>
+      )}
+    </form>
+  );
+}
+
+function Documents({ p }: { p: Profile }) {
+  const qc = useQueryClient();
+  const [type, setType] = useState<DocumentType>('NDA');
+  const [file, setFile] = useState<File | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const upload = useMutation({
+    mutationFn: ({ t, f }: { t: DocumentType; f: File }) => uploadVendorDocument(t, f),
+    onSuccess: () => {
+      setFile(null);
+      if (input.current) input.current.value = '';
+      void qc.invalidateQueries({ queryKey: vendorKeys.profile });
+    },
+  });
+  const has = (t: DocumentType) => p.documents.some((d) => d.docType === t && d.current);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const msg = file ? checkFile(file) : 'Choose a file to upload.';
+    setProblem(msg);
+    if (!msg && file) upload.mutate({ t: type, f: file });
+  };
+  return (
+    <section className="panel" aria-label="Documents">
+      <h2>Documents</h2>
+      <ul>
+        <li>NDA: {has('NDA') ? '✓ uploaded' : 'missing'}</li>
+        <li>Credit check: {has('CREDIT_CHECK') ? '✓ uploaded' : 'missing'}</li>
+      </ul>
+      <form onSubmit={submit} noValidate>
+        <div className="field">
+          <label htmlFor="doc-type">Document type</label>
+          <select id="doc-type" value={type} onChange={(e) => setType(e.target.value as DocumentType)}>
+            {(Object.keys(DOC_LABELS) as DocumentType[]).map((t) => (
+              <option key={t} value={t}>
+                {DOC_LABELS[t]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="doc-file">File (PDF, PNG or JPG, up to 10 MB)</label>
+          <input
+            id="doc-file"
+            ref={input}
+            type="file"
+            accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+            onChange={(e) => {
+              setFile(e.target.files?.[0] ?? null);
+              setProblem(null);
+            }}
+          />
+        </div>
+        {problem && (
+          <p role="alert" className="error">
+            {problem}
+          </p>
+        )}
+        <ErrorAlert error={upload.error} />
+        <button type="submit" disabled={upload.isPending}>
+          Upload
+        </button>
+      </form>
+      {p.documents.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Type</th>
+              <th scope="col">File</th>
+              <th scope="col">Uploaded</th>
+            </tr>
+          </thead>
+          <tbody>
+            {p.documents.map((d) => (
+              <tr key={d.id}>
+                <td>{DOC_LABELS[d.docType]}</td>
+                <td>{d.fileName}</td>
+                <td>{formatLocal(d.uploadedAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+export function VendorProfile() {
+  const profile = useVendorProfile();
+  return (
+    <section>
+      <h1>Vetting &amp; Profile</h1>
+      {profile.isPending && <p role="status">Loading…</p>}
+      <ErrorAlert error={profile.error} />
+      {profile.data && (
+        <>
+          <Summary p={profile.data} />
+          <Documents p={profile.data} />
+          <ProfileEdit p={profile.data} />
+        </>
+      )}
+    </section>
+  );
+}

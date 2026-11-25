@@ -10,6 +10,11 @@ import { RfiResponses } from './pages/RfiResponses';
 import { RfiList } from './pages/RfiList';
 import { Register } from './pages/Register';
 import { Stub } from './pages/Stub';
+import { QualifiedOnly } from './pages/vendor/common';
+import { VendorHome } from './pages/vendor/VendorHome';
+import { VendorProfile } from './pages/vendor/VendorProfile';
+import { VendorRespond } from './pages/vendor/VendorRespond';
+import { VendorRfiList } from './pages/vendor/VendorRfiList';
 
 const guardedEl = (roles: string[], el: ReactNode): ReactNode => <RequireRole roles={roles}>{el}</RequireRole>;
 const guarded = (roles: string[], title: string): ReactNode => guardedEl(roles, <Stub title={title} />);
@@ -28,10 +33,10 @@ export function AppRoutes() {
           <Route path="/vendors" element={guarded([LEGAL, ADMIN], 'Vendors')} />
           <Route path="/bank" element={guarded(STAFF, 'Question bank')} />
           <Route path="/admin" element={guarded([ADMIN], 'Admin')} />
-          <Route path="/vendor" element={guarded([VENDOR], 'Vendor dashboard')} />
-          <Route path="/vendor/rfis" element={guarded([VENDOR], 'My RFIs')} />
-          <Route path="/vendor/rfis/:id" element={guarded([VENDOR], 'RFI response')} />
-          <Route path="/vendor/profile" element={guarded([VENDOR], 'Vendor profile')} />
+          <Route path="/vendor" element={guardedEl([VENDOR], <VendorHome />)} />
+          <Route path="/vendor/rfis" element={guardedEl([VENDOR], <QualifiedOnly><VendorRfiList /></QualifiedOnly>)} />
+          <Route path="/vendor/rfis/:id" element={guardedEl([VENDOR], <QualifiedOnly><VendorRespond /></QualifiedOnly>)} />
+          <Route path="/vendor/profile" element={guardedEl([VENDOR], <VendorProfile />)} />
           <Route path="*" element={<p role="alert">Page not found.</p>} />
         </Route>
       </Routes>

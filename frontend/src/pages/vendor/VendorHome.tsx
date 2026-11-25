@@ -1,0 +1,88 @@
+import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { listVendorResponses, vendorKeys, type VendorProfile } from '../../api/vendor';
+import { ErrorAlert } from '../../components/ErrorAlert';
+import { StatusBadge } from '../../components/StatusBadge';
+import { formatLocal } from '../../components/formatDate';
+import { useVendorProfile } from './common';
+
+function Banner({ profile }: { profile: VendorProfile }) {
+  const link = <Link to="/vendor/profile">Vetting &amp; Profile</Link>;
+  switch (profile.status) {
+    case 'REGISTERED':
+      return (
+        <p className="banner">
+          Complete your profile and upload your NDA and credit-check documents. {link}
+        </p>
+      );
+    case 'DOCS_SUBMITTED':
+      return <p className="banner">Under review by Legal. {link}</p>;
+    case 'QUALIFIED':
+      return <p className="banner banner-ok">You are qualified.</p>;
+    case 'REJECTED':
+      return (
+        <div className="banner">
+          <p>Your registration was not approved.</p>
+          {profile.decisionNote && <p>{profile.decisionNote}</p>}
+          <p>{link}</p>
+        </div>
+      );
+    case 'EXPIRED':
+      return (
+        <p className="banner">
+          Your qualification has expired — upload updated documents. {link}
+        </p>
+      );
+  }
+}
+
+export function VendorHome() {
+  const profile = useVendorProfile();
+  const responses = useQuery({ queryKey: vendorKeys.responses, queryFn: listVendorResponses });
+
+  return (
+    <section>
+      <h1>Dashboard</h1>
+      {profile.isPending && <p role="status">Loading…</p>}
+      <ErrorAlert error={profile.error} />
+      {profile.data && <Banner profile={profile.data} />}
+
+      <h2>Your responses</h2>
+      {responses.isPending && <p role="status">Loading…</p>}
+      <ErrorAlert error={responses.error} />
+      {responses.data && responses.data.length === 0 && <p>You have not responded to any RFI yet.</p>}
+      {responses.data && responses.data.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">RFI</th>
+              <th scope="col">Title</th>
+              <th scope="col">Status</th>
+              <th scope="col">Last updated</th>
+              <th scope="col">
+                <span className="visually-hidden">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {responses.data.map((r) => (
+              <tr key={r.rfiId}>
+                <td>{r.rfiNumber}</td>
+                <td>{r.title}</td>
+                <td>
+                  <StatusBadge status={r.rfiStatus} />
+                </td>
+                <td>{formatLocal(r.updatedAt)}</td>
+                <td>
+                  <Link to={`/vendor/rfis/${encodeURIComponent(r.rfiId)}`} aria-label={`${r.rfiStatus === 'CLOSED' ? 'View' : 'Edit'} response for ${r.rfiNumber}`}>
+                    {r.rfiStatus === 'CLOSED' ? 'View response' : 'Edit response'}
+                  </Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}

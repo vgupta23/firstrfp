@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { useVendorProfile } from '../pages/vendor/common';
 import { ADMIN, LEGAL, SME, VENDOR } from '../auth/roles';
 
 export const VENDORS_STAFF = [LEGAL, ADMIN];
@@ -16,14 +17,39 @@ const NAV: NavItem[] = [
   { to: '/vendors', label: 'Vendors', roles: VENDORS_STAFF },
   { to: '/bank', label: 'Question bank', roles: [SME, LEGAL, ADMIN] },
   { to: '/admin', label: 'Admin', roles: [ADMIN] },
-  { to: '/vendor', label: 'Dashboard', roles: [VENDOR], end: true },
-  { to: '/vendor/rfis', label: 'My RFIs', roles: [VENDOR] },
-  { to: '/vendor/profile', label: 'Profile', roles: [VENDOR] },
 ];
+
+/** Vendor nav: Active RFIs is always shown but is only a link once the vendor is QUALIFIED. */
+function VendorNavItems() {
+  const profile = useVendorProfile();
+  const qualified = profile.data?.status === 'QUALIFIED';
+  return (
+    <>
+      <li>
+        <NavLink to="/vendor" end>
+          Dashboard
+        </NavLink>
+      </li>
+      <li>
+        {qualified ? (
+          <NavLink to="/vendor/rfis">Active RFIs</NavLink>
+        ) : (
+          <span className="nav-disabled" aria-disabled="true" title="Available once you are qualified">
+            Active RFIs
+          </span>
+        )}
+      </li>
+      <li>
+        <NavLink to="/vendor/profile">Vetting &amp; Profile</NavLink>
+      </li>
+    </>
+  );
+}
 
 export function Layout() {
   const { user, logout } = useAuth();
   const items = NAV.filter((n) => user?.roles.some((r) => n.roles.includes(r)));
+  const isVendor = !!user?.roles.includes(VENDOR);
   return (
     <div className="layout">
       <header className="topbar">
@@ -46,6 +72,7 @@ export function Layout() {
               </NavLink>
             </li>
           ))}
+          {isVendor && <VendorNavItems />}
         </ul>
       </nav>
       <main className="content">
