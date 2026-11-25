@@ -161,8 +161,9 @@ public class RfiService {
 
     private void reopenIfApproved(CurrentUser me, Rfi rfi) {
         if (rfi.getStatus() == RfiStatus.APPROVED) {
-            rfi.changeStatus(RfiStatus.LEGAL_REVIEW);
-            audit.record("RFI", rfi.getId(), "RFI_REOPENED_TO_LEGAL_REVIEW", me.userId(), Map.of("from", "APPROVED", "to", "LEGAL_REVIEW"));
+            RfiStatus from = RfiWorkflowService.apply(rfi, RfiWorkflowService.Action.REOPEN_ON_EDIT);
+            audit.record("RFI", rfi.getId(), "RFI_REOPENED_TO_LEGAL_REVIEW", me.userId(),
+                    Map.of("from", from.name(), "to", rfi.getStatus().name()));
         }
     }
 

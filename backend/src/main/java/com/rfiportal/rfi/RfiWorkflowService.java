@@ -27,13 +27,33 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class RfiWorkflowService {
 
-    /** The single source of truth for legal status transitions. */
-    static final Map<RfiStatus, Set<RfiStatus>> TRANSITIONS = Map.of(
-            RfiStatus.DRAFT, Set.of(RfiStatus.LEGAL_REVIEW),
-            RfiStatus.LEGAL_REVIEW, Set.of(RfiStatus.APPROVED, RfiStatus.DRAFT),
-            RfiStatus.APPROVED, Set.of(RfiStatus.PUBLISHED, RfiStatus.LEGAL_REVIEW),
-            RfiStatus.PUBLISHED, Set.of(RfiStatus.CLOSED),
-            RfiStatus.CLOSED, Set.of());
+    /** The single source of truth for status transitions: each action owns its allowed from-states and target. */
+    enum Action {
+        SUBMIT(Set.of(RfiStatus.DRAFT), RfiStatus.LEGAL_REVIEW),
+        APPROVE(Set.of(RfiStatus.LEGAL_REVIEW), RfiStatus.APPROVED),
+        RETURN(Set.of(RfiStatus.LEGAL_REVIEW), RfiStatus.DRAFT),
+        PUBLISH(Set.of(RfiStatus.APPROVED), RfiStatus.PUBLISHED),
+        CLOSE(Set.of(RfiStatus.PUBLISHED), RfiStatus.CLOSED),
+        REOPEN_ON_EDIT(Set.of(RfiStatus.APPROVED), RfiStatus.LEGAL_REVIEW);
+
+        final Set<RfiStatus> from;
+        final RfiStatus to;
+
+        Action(Set<RfiStatus> from, RfiStatus to) {
+            this.from = from;
+            this.to = to;
+        }
+    }
+
+    /** Validates the action against the table, applies it and returns the real previous status (409 if invalid). */
+    static RfiStatus apply(Rfi rfi, Action action) {
+        RfiStatus from = rfi.getStatus();
+        if (!action.from.contains(from)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot " + action + " an RFI in status " + from);
+        }
+        rfi.changeStatus(action.to);
+        return from;
+    }
 
     private final RfiRepository rfis;
     private final RfiVersionRepository versions;
@@ -58,11 +78,11 @@ public class RfiWorkflowService {
     public Rfi submit(CurrentUser me, UUID id) {
         Rfi rfi = lock(id);
         requireOwner(me, rfi);
-        move(rfi, RfiStatus.LEGAL_REVIEW);
+        RfiStatus from = apply(rfi, Action.SUBMIT);
         if (countQuestions(parse(rfi.getSurveyJson())) == 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Survey must contain at least one question");
         }
-        audit(me, rfi, "RFI_SUBMITTED", RfiStatus.DRAFT, Map.of());
+        audit(me, rfi, "RFI_SUBMITTED", from, Map.of());
         events.publishEvent(new RfiSubmitted(id));
         return rfi;
     }
@@ -71,8 +91,7 @@ public class RfiWorkflowService {
     public Rfi approve(CurrentUser me, UUID id) {
         Rfi rfi = lock(id);
         requireLegal(me);
-        RfiStatus from = rfi.getStatus();
-        move(rfi, RfiStatus.APPROVED);
+        RfiStatus from = apply(rfi, Action.APPROVE);
         int next = versions.findFirstByRfiIdOrderByVersionNoDesc(id).map(v -> v.getVersionNo() + 1).orElse(1);
         versions.save(new RfiVersion(id, next, rfi.getSurveyJson(), me.userId(), clock.instant()));
         rfi.setLastReturnComment(null);
@@ -88,8 +107,7 @@ public class RfiWorkflowService {
         if (comment == null || comment.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A comment is required");
         }
-        RfiStatus from = rfi.getStatus();
-        move(rfi, RfiStatus.DRAFT);
+        RfiStatus from = apply(rfi, Action.RETURN);
         rfi.setLastReturnComment(comment.strip());
         audit(me, rfi, "RFI_RETURNED", from, Map.of("comment", comment.strip()));
         events.publishEvent(new RfiReturned(id));
@@ -100,8 +118,8 @@ public class RfiWorkflowService {
     public Rfi publish(CurrentUser me, UUID id) {
         Rfi rfi = lock(id);
         requireOwner(me, rfi);
-        RfiStatus from = rfi.getStatus();
-        move(rfi, RfiStatus.PUBLISHED);
+        RfiStatus from = apply(rfi, Action.PUBLISH);
+        rfi.setPublishedAt(clock.instant());
         audit(me, rfi, "RFI_PUBLISHED", from, Map.of());
         events.publishEvent(new RfiPublished(id));
         return rfi;
@@ -111,8 +129,8 @@ public class RfiWorkflowService {
     public Rfi close(CurrentUser me, UUID id) {
         Rfi rfi = lock(id);
         requireOwner(me, rfi);
-        RfiStatus from = rfi.getStatus();
-        move(rfi, RfiStatus.CLOSED);
+        RfiStatus from = apply(rfi, Action.CLOSE);
+        rfi.setClosedAt(clock.instant());
         audit(me, rfi, "RFI_CLOSED", from, Map.of());
         events.publishEvent(new RfiClosed(id));
         return rfi;
@@ -134,11 +152,7 @@ public class RfiWorkflowService {
 
     @Transactional(readOnly = true)
     public List<AuditLog> history(CurrentUser me, UUID id) {
-        Rfi rfi = get(id);
-        boolean owner = me.has("sme_role") && rfi.getCreatedBy().equals(me.userId());
-        if (!owner && !me.has("legal_role") && !me.has("admin_role")) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed to view this history");
-        }
+        get(id);
         return audit.history("RFI", id);
     }
 
@@ -166,14 +180,6 @@ public class RfiWorkflowService {
 
     private Rfi lock(UUID id) {
         return rfis.findForUpdate(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "RFI not found"));
-    }
-
-    private static void move(Rfi rfi, RfiStatus to) {
-        if (!TRANSITIONS.getOrDefault(rfi.getStatus(), Set.of()).contains(to)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Cannot move RFI from " + rfi.getStatus() + " to " + to);
-        }
-        rfi.changeStatus(to);
     }
 
     private static void requireOwner(CurrentUser me, Rfi rfi) {

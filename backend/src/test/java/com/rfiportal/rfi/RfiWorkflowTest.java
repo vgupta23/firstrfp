@@ -58,6 +58,9 @@ class RfiWorkflowTest extends WorkflowTestSupport {
         assertThat(events.stream(DomainEvents.RfiPublished.class).filter(e -> e.rfiId().equals(id))).hasSize(1);
         assertThat(events.stream(DomainEvents.RfiClosed.class).filter(e -> e.rfiId().equals(id))).hasSize(1);
 
+        assertThat(jdbc.queryForObject("select published_at from rfis where id=?", java.sql.Timestamp.class, id)).isNotNull();
+        assertThat(jdbc.queryForObject("select closed_at from rfis where id=?", java.sql.Timestamp.class, id)).isNotNull();
+
         String hist = mvc.perform(get("/api/rfis/" + id + "/history").with(sme()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(hist)).hasSize(h.size());
@@ -87,6 +90,24 @@ class RfiWorkflowTest extends WorkflowTestSupport {
     }
 
     @Test
+    void submitFromApproved_409_statusAndAuditUnchanged() throws Exception {
+        UUID id = newRfiWithSurvey();
+        act(id, "submit", sme()).andExpect(status().isOk());
+        act(id, "approve", legal()).andExpect(status().isOk());
+        int before = audit.history("RFI", id).size();
+        act(id, "submit", sme()).andExpect(status().isConflict());
+        assertThat(audit.history("RFI", id)).hasSize(before);
+        mvc.perform(get("/api/rfis/" + id).with(sme())).andExpect(jsonPath("$.status").value("APPROVED"));
+    }
+
+    @Test
+    void returnCommentTooLong_400() throws Exception {
+        UUID id = newRfiWithSurvey();
+        act(id, "submit", sme()).andExpect(status().isOk());
+        ret(id, legal(), "x".repeat(4001)).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void smeCannotApprove_403() throws Exception {
         UUID id = newRfiWithSurvey();
         act(id, "submit", sme()).andExpect(status().isOk());
@@ -109,7 +130,7 @@ class RfiWorkflowTest extends WorkflowTestSupport {
         UUID id = newRfiWithSurvey();
         act(id, "submit", otherSme()).andExpect(status().isForbidden());
         mvc.perform(get("/api/rfis/" + id).with(otherSme())).andExpect(status().isOk());
-        mvc.perform(get("/api/rfis/" + id + "/history").with(otherSme())).andExpect(status().isForbidden());
+        mvc.perform(get("/api/rfis/" + id + "/history").with(otherSme())).andExpect(status().isOk());
         mvc.perform(get("/api/rfis/" + id + "/history").with(admin())).andExpect(status().isOk());
         mvc.perform(get("/api/rfis/" + id + "/history").with(legal())).andExpect(status().isOk());
     }

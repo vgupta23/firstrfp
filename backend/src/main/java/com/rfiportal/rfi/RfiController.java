@@ -37,7 +37,7 @@ public class RfiController {
     public record PromoteRequest(
             @NotBlank String questionName, @Size(max = 128) String category, List<@Size(max = 64) String> tags) {}
 
-    public record ReturnRequest(String comment) {}
+    public record ReturnRequest(@Size(max = 4000) String comment) {}
 
     public record AuditEntryResponse(Long seq, java.time.Instant at, UUID actorId, String action,
             java.util.Map<String, Object> detail) {
@@ -86,7 +86,7 @@ public class RfiController {
 
     @PostMapping("/{id}/return")
     @PreAuthorize("hasRole('LEGAL_ROLE')")
-    public RfiResponse returnToDraft(CurrentUser me, @PathVariable UUID id, @RequestBody ReturnRequest req) {
+    public RfiResponse returnToDraft(CurrentUser me, @PathVariable UUID id, @Valid @RequestBody ReturnRequest req) {
         return RfiResponse.from(workflow.returnToDraft(me, id, req.comment()));
     }
 
