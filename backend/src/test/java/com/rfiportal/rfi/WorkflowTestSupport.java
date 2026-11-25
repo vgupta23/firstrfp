@@ -7,19 +7,37 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rfiportal.AbstractIntegrationTest;
+import com.rfiportal.user.UserAccount;
+import com.rfiportal.user.UserRepository;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-abstract class WorkflowTestSupport extends AbstractIntegrationTest {
+public abstract class WorkflowTestSupport extends AbstractIntegrationTest {
 
     @Autowired protected ObjectMapper json;
+    @Autowired protected JdbcTemplate jdbc;
+    @Autowired protected UserRepository users;
+
+    /** A vendor with a synced user account and a vendor row in the given status. */
+    public record TestVendor(UUID vendorId, UUID userId, RequestPostProcessor caller) {}
+
+    protected TestVendor newVendor(String sub, String vendorStatus) {
+        UUID userId = users.findByKeycloakSub(sub)
+                .orElseGet(() -> users.saveAndFlush(new UserAccount(UUID.randomUUID(), sub, sub + "@example.com")))
+                .getId();
+        UUID vendorId = UUID.randomUUID();
+        jdbc.update("insert into vendors (id, user_id, company_name, contact_email, status) values (?,?,?,?,?)",
+                vendorId, userId, "Co " + sub, sub + "@example.com", vendorStatus);
+        return new TestVendor(vendorId, userId, as(sub, "vendor_role"));
+    }
 
     protected RequestPostProcessor as(String sub, String role) {
         return jwt().jwt(j -> j.subject(sub)

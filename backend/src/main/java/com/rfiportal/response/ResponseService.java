@@ -1,0 +1,158 @@
+package com.rfiportal.response;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.rfiportal.audit.AuditService;
+import com.rfiportal.notify.DomainEvents.ResponseReceived;
+import com.rfiportal.response.ResponseDtos.OwnResponse;
+import com.rfiportal.response.ResponseDtos.ResponseSummary;
+import com.rfiportal.response.ResponseDtos.StaffResponse;
+import com.rfiportal.rfi.Rfi;
+import com.rfiportal.rfi.RfiRepository;
+import com.rfiportal.rfi.RfiStatus;
+import com.rfiportal.rfi.RfiVersion;
+import com.rfiportal.rfi.RfiVersionRepository;
+import com.rfiportal.security.CurrentUser;
+import com.rfiportal.vendor.Vendor;
+import com.rfiportal.vendor.VendorRepository;
+import com.rfiportal.vendor.VendorStatus;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class ResponseService {
+
+    static final int MAX_ANSWERS_CHARS = 1024 * 1024;
+
+    private final SubmittedResponseRepository responses;
+    private final RfiRepository rfis;
+    private final RfiVersionRepository versions;
+    private final VendorRepository vendors;
+    private final AuditService audit;
+    private final ApplicationEventPublisher events;
+    private final ObjectMapper mapper;
+    private final Clock clock;
+
+    public ResponseService(SubmittedResponseRepository responses, RfiRepository rfis, RfiVersionRepository versions,
+            VendorRepository vendors, AuditService audit, ApplicationEventPublisher events, ObjectMapper mapper,
+            Clock clock) {
+        this.responses = responses;
+        this.rfis = rfis;
+        this.versions = versions;
+        this.vendors = vendors;
+        this.audit = audit;
+        this.events = events;
+        this.mapper = mapper;
+        this.clock = clock;
+    }
+
+    /**
+     * Creates or updates the caller's response. The vendor row is locked first, so concurrent first saves from the
+     * same vendor serialise and exactly one row is created; the RFI row is then locked so a save cannot slip in
+     * after a concurrent close.
+     */
+    @Transactional
+    public OwnResponse submitOrUpdate(CurrentUser me, UUID rfiId, String answersJson) {
+        Vendor vendor = qualifiedVendorForUpdate(me);
+        validate(answersJson);
+        Rfi rfi = rfis.findForUpdate(rfiId).orElseThrow(ResponseService::rfiNotFound);
+        if (rfi.getStatus() == RfiStatus.CLOSED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This RFI is closed");
+        }
+        if (rfi.getStatus() != RfiStatus.PUBLISHED) {
+            throw rfiNotFound();
+        }
+        Instant now = clock.instant();
+        SubmittedResponse existing = responses.findByRfiIdAndVendorId(rfiId, vendor.getId()).orElse(null);
+        if (existing != null) {
+            existing.update(answersJson, now);
+            audit.record("RFI_RESPONSE", existing.getId(), "RESPONSE_UPDATED", me.userId(),
+                    Map.of("rfiId", rfiId.toString(), "vendorId", vendor.getId().toString()));
+            return OwnResponse.from(existing);
+        }
+        UUID versionId = versions.findFirstByRfiIdOrderByVersionNoDesc(rfiId).map(RfiVersion::getId)
+                .orElseThrow(ResponseService::rfiNotFound);
+        SubmittedResponse created = responses
+                .saveAndFlush(new SubmittedResponse(rfiId, versionId, vendor.getId(), answersJson, now));
+        audit.record("RFI_RESPONSE", created.getId(), "RESPONSE_SUBMITTED", me.userId(),
+                Map.of("rfiId", rfiId.toString(), "vendorId", vendor.getId().toString()));
+        events.publishEvent(new ResponseReceived(rfiId, vendor.getId()));
+        return OwnResponse.from(created);
+    }
+
+    @Transactional(readOnly = true)
+    public OwnResponse getOwn(CurrentUser me, UUID rfiId) {
+        Vendor vendor = vendors.findByUserId(me.userId()).filter(v -> v.getStatus() == VendorStatus.QUALIFIED)
+                .orElseThrow(ResponseService::rfiNotFound);
+        return responses.findByRfiIdAndVendorId(rfiId, vendor.getId()).map(OwnResponse::from)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No response"));
+    }
+
+    /** The vendor's own responses for the dashboard, newest first; any vendor status. */
+    @Transactional(readOnly = true)
+    public List<ResponseSummary> listOwn(CurrentUser me) {
+        Vendor vendor = vendors.findByUserId(me.userId()).orElse(null);
+        if (vendor == null) {
+            return List.of();
+        }
+        List<SubmittedResponse> mine = responses.findByVendorIdOrderByUpdatedAtDesc(vendor.getId());
+        Map<UUID, Rfi> byId = rfis.findAllById(mine.stream().map(SubmittedResponse::getRfiId).toList()).stream()
+                .collect(Collectors.toMap(Rfi::getId, Function.identity()));
+        return mine.stream().filter(r -> byId.containsKey(r.getRfiId()))
+                .map(r -> {
+                    Rfi rfi = byId.get(r.getRfiId());
+                    return new ResponseSummary(rfi.getId(), rfi.getRfiNumber(), rfi.getTitle(), rfi.getStatus(),
+                            r.getUpdatedAt());
+                }).toList();
+    }
+
+    /** All responses to an RFI for staff (role checked by the controller). */
+    @Transactional(readOnly = true)
+    public List<StaffResponse> listForStaff(UUID rfiId) {
+        if (!rfis.existsById(rfiId)) {
+            throw rfiNotFound();
+        }
+        List<SubmittedResponse> all = responses.findByRfiIdOrderBySubmittedAtAsc(rfiId);
+        Map<UUID, String> names = vendors.findAllById(all.stream().map(SubmittedResponse::getVendorId).toList())
+                .stream().collect(Collectors.toMap(Vendor::getId, Vendor::getLegalName));
+        return all.stream().map(r -> StaffResponse.from(r, names.get(r.getVendorId()))).toList();
+    }
+
+    private Vendor qualifiedVendorForUpdate(CurrentUser me) {
+        return vendors.findForUpdateByUserId(me.userId()).filter(v -> v.getStatus() == VendorStatus.QUALIFIED)
+                .orElseThrow(ResponseService::rfiNotFound);
+    }
+
+    private void validate(String answersJson) {
+        if (answersJson == null || answersJson.length() > MAX_ANSWERS_CHARS) {
+            throw badAnswers("answersJson is missing or larger than 1 MB");
+        }
+        try {
+            JsonNode node = mapper.readTree(answersJson);
+            if (node == null || !node.isObject()) {
+                throw badAnswers("answersJson must be a JSON object");
+            }
+        } catch (JsonProcessingException e) {
+            throw badAnswers("answersJson is not valid JSON");
+        }
+    }
+
+    private static ResponseStatusException badAnswers(String msg) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, msg);
+    }
+
+    private static ResponseStatusException rfiNotFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "RFI not found");
+    }
+}
