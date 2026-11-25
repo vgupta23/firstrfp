@@ -16,6 +16,11 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/rfi}
+  servlet:
+    multipart:
+      # the 10 MB vendor-document limit is enforced (400) in VendorService; this only bounds the parser
+      max-file-size: 25MB
+      max-request-size: 26MB
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}

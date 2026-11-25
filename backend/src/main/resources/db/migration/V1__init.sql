@@ -29,6 +29,7 @@ CREATE TABLE vendors (
     status         varchar(32) NOT NULL DEFAULT 'REGISTERED'
         CHECK (status IN ('REGISTERED','DOCS_SUBMITTED','QUALIFIED','REJECTED','EXPIRED')),
     qualified_until timestamptz,
+    decision_note  text,
     created_at     timestamptz NOT NULL DEFAULT now(),
     updated_at     timestamptz NOT NULL DEFAULT now()
 );
@@ -49,8 +50,10 @@ CREATE TABLE vendor_documents (
     storage_path varchar(1024) NOT NULL,
     content_type varchar(255),
     size_bytes   bigint,
-    uploaded_at  timestamptz NOT NULL DEFAULT now()
+    uploaded_at  timestamptz NOT NULL DEFAULT now(),
+    CHECK (doc_type IN ('NDA','CREDIT_CHECK','OTHER'))
 );
+CREATE INDEX idx_vendor_documents_vendor ON vendor_documents (vendor_id, doc_type, uploaded_at DESC);
 
 CREATE TABLE question_bank (
     id         uuid PRIMARY KEY,

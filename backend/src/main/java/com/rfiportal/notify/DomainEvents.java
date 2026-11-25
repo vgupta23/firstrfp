@@ -12,4 +12,6 @@ public final class DomainEvents {
     public record RfiReturned(UUID rfiId) {}
     public record RfiPublished(UUID rfiId) {}
     public record RfiClosed(UUID rfiId) {}
+    public record VendorQualified(UUID vendorId) {}
+    public record VendorRejected(UUID vendorId) {}
 }

@@ -41,6 +41,9 @@ public class Vendor {
     @Column(name = "qualified_until")
     private Instant qualifiedUntil;
 
+    @Column(name = "decision_note")
+    private String decisionNote;
+
     /** Holds registeredAddress and mailingAddress. */
     @JdbcTypeCode(SqlTypes.JSON)
     private Map<String, Object> profile = Map.of();
@@ -108,6 +111,9 @@ public class Vendor {
     public String getLegalName() { return legalName; }
     public String getContactEmail() { return contactEmail; }
     public VendorStatus getStatus() { return status; }
+    public String getDecisionNote() { return decisionNote; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
     public Instant getQualifiedUntil() { return qualifiedUntil; }
     public Map<String, Object> getProfile() { return profile; }
     public String getDba() { return dba; }
@@ -126,6 +132,16 @@ public class Vendor {
     public String getCaTitle() { return caTitle; }
     public String getCaPhone() { return caPhone; }
     public List<Owner> getOwners() { return owners; }
+
+    public void changeStatus(VendorStatus status, String decisionNote, Instant now) {
+        this.status = status;
+        this.decisionNote = decisionNote;
+        this.updatedAt = now;
+    }
+
+    public void touch(Instant now) { this.updatedAt = now; }
+
+    public void setLegalName(String legalName) { this.legalName = legalName; }
 
     public void setProfile(Map<String, Object> profile) { this.profile = profile; }
 
