@@ -139,7 +139,8 @@
       "clientRoles": {
         "realm-management": [
           "manage-users",
-          "view-users"
+          "view-users",
+          "view-realm"
         ]
       }
     }

@@ -13,13 +13,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rfiportal.AbstractIntegrationTest;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.rfiportal.keycloak.KeycloakAdminClient;
+import com.rfiportal.keycloak.KeycloakUserExistsException;
+import com.rfiportal.keycloak.KeycloakUserInfo;
 import com.rfiportal.security.RateLimiter;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +45,29 @@ class VendorRegistrationTest extends AbstractIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper mapper;
     @Autowired RateLimiter rateLimiter;
+    @Autowired VendorRegistrationPersister persister;
+
+    private ch.qos.logback.classic.Logger serviceLogger;
+    private ListAppender<ILoggingEvent> appender;
+
+    /** Captures the service's log events and detaches console output so expected errors do not clutter the build. */
+    private List<ILoggingEvent> captureServiceLog() {
+        serviceLogger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(VendorRegistrationService.class);
+        appender = new ListAppender<>();
+        appender.start();
+        serviceLogger.addAppender(appender);
+        serviceLogger.setAdditive(false);
+        return appender.list;
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void restoreLogger() {
+        if (serviceLogger != null) {
+            serviceLogger.detachAppender(appender);
+            serviceLogger.setAdditive(true);
+            serviceLogger = null;
+        }
+    }
 
     @BeforeEach
     void setUp() {
@@ -47,7 +77,7 @@ class VendorRegistrationTest extends AbstractIntegrationTest {
         jdbc.update("delete from vendor_owners where vendor_id in (select id from vendors where contact_email like ?)", MINE);
         jdbc.update("delete from vendors where contact_email like ?", MINE);
         jdbc.update("delete from users where email like ?", MINE);
-        when(keycloak.findUserIdByEmail(anyString())).thenReturn(Optional.empty());
+        when(keycloak.findUserByEmail(anyString())).thenReturn(Optional.empty());
         when(keycloak.createVendorUser(anyString(), anyString(), anyString())).thenAnswer(i -> "kc-" + UUID.randomUUID());
     }
 
@@ -113,13 +143,16 @@ class VendorRegistrationTest extends AbstractIntegrationTest {
         assertThat(second.getResponse().getContentAsString()).isEqualTo(first);
         assertThat(count("vendors")).isEqualTo(1);
 
-        when(keycloak.findUserIdByEmail("kc.only@acme.example.com")).thenReturn(Optional.of("kc-existing"));
+        // exists in Keycloak, fully activated, no local rows: nothing is created, deleted or sent
+        when(keycloak.findUserByEmail("kc.only@acme.example.com"))
+                .thenReturn(Optional.of(new KeycloakUserInfo("kc-existing", true, Set.of(), Set.of("vendor_role"))));
         MvcResult third = submit(body("kc.only@acme.example.com", "55-5555555"));
         assertThat(third.getResponse().getStatus()).isEqualTo(202);
         assertThat(third.getResponse().getContentAsString()).isEqualTo(first);
         assertThat(count("vendors")).isEqualTo(1);
         verify(keycloak, times(1)).createVendorUser(anyString(), anyString(), anyString());
         verify(keycloak, times(1)).sendSetPasswordEmail(anyString());
+        verify(keycloak, never()).deleteUser(anyString());
     }
 
     @Test
@@ -220,26 +253,153 @@ class VendorRegistrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void keycloakFailure_rollsBackVendorRow_returns503() throws Exception {
+    void keycloakFailure_leavesNoRows_sendsNoEmail_logsError_andStillReturnsConstant202() throws Exception {
+        String ok = submit(body("first@acme.example.com", "11-1111111")).getResponse().getContentAsString();
         when(keycloak.createVendorUser(anyString(), anyString(), anyString())).thenThrow(new IllegalStateException("kc down"));
+        List<ILoggingEvent> logged = captureServiceLog();
         MvcResult r = submit(body("jane@acme.example.com", "12-3456789"));
-        assertThat(r.getResponse().getStatus()).isEqualTo(503);
-        assertThat(count("vendors")).isZero();
-        assertThat(count("users")).isZero();
-        verify(keycloak, never()).sendSetPasswordEmail(anyString());
+        assertThat(r.getResponse().getStatus()).isEqualTo(202);
+        assertThat(r.getResponse().getContentAsString()).isEqualTo(ok);
+        assertThat(jdbc.queryForObject("select count(*) from vendors where contact_email = 'jane@acme.example.com'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from users where email = 'jane@acme.example.com'", Integer.class)).isZero();
+        verify(keycloak, times(1)).sendSetPasswordEmail(anyString());
+        assertThat(logged).anyMatch(e -> e.getLevel() == Level.ERROR);
+        assertThat(logged).noneMatch(e -> e.getFormattedMessage().contains("3456789"));
     }
 
     @Test
-    void dbFailure_deletesKeycloakUser_returns503_andSendsNoEmail() throws Exception {
+    void dbFailure_deletesKeycloakUser_sendsNoEmail_logsError_andReturnsConstant202() throws Exception {
         // a pre-existing local user already holds this keycloak sub -> unique violation on insert
         jdbc.update("insert into users (id, keycloak_sub, email) values (?, 'kc-clash', 'someone@acme.example.com')",
                 UUID.randomUUID());
         when(keycloak.createVendorUser(anyString(), anyString(), anyString())).thenReturn("kc-clash");
+        List<ILoggingEvent> logged = captureServiceLog();
         MvcResult r = submit(body("jane@acme.example.com", "12-3456789"));
-        assertThat(r.getResponse().getStatus()).isEqualTo(503);
+        assertThat(r.getResponse().getStatus()).isEqualTo(202);
         verify(keycloak).deleteUser("kc-clash");
         verify(keycloak, never()).sendSetPasswordEmail(any());
         assertThat(count("vendors")).isZero();
+        assertThat(logged).anyMatch(e -> e.getLevel() == Level.ERROR);
+    }
+
+    @Test
+    void keycloakConflictOnCreate_isTreatedAsDuplicate_constant202() throws Exception {
+        when(keycloak.createVendorUser(anyString(), anyString(), anyString()))
+                .thenThrow(new KeycloakUserExistsException("409", null));
+        MvcResult r = submit(body("jane@acme.example.com", "12-3456789"));
+        assertThat(r.getResponse().getStatus()).isEqualTo(202);
+        assertThat(count("vendors")).isZero();
+        verify(keycloak, never()).sendSetPasswordEmail(any());
+    }
+
+    @Test
+    void vendorInsertFailure_rollsBackTheUserRow() {
+        VendorRegistrationRequest ok = mapper.convertValue(body("rollback@acme.example.com", "77-7777777"),
+                VendorRegistrationRequest.class);
+        // bypass validation: an ownership percent the table's CHECK constraint rejects
+        VendorRegistrationRequest broken = new VendorRegistrationRequest(ok.legalName(), ok.dba(), ok.entityType(),
+                ok.taxId(), ok.duns(), ok.yearEstablished(), ok.employeeRange(), ok.naics(), ok.website(),
+                ok.registeredAddress(), ok.mailingAddress(),
+                List.of(new VendorRegistrationRequest.OwnerInput("X", "CEO", new java.math.BigDecimal("150"))),
+                ok.competentAuthority());
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> persister.persist("kc-rollback", "rollback@acme.example.com", broken));
+        assertThat(jdbc.queryForObject("select count(*) from users where email = 'rollback@acme.example.com'", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    void existingLocalAccountNeverActivated_resendsSetPasswordEmail() throws Exception {
+        when(keycloak.createVendorUser(anyString(), anyString(), anyString())).thenReturn("kc-1");
+        String first = submit(body("jane@acme.example.com", "12-3456789")).getResponse().getContentAsString();
+        when(keycloak.findUserByEmail("jane@acme.example.com")).thenReturn(Optional.of(
+                new KeycloakUserInfo("kc-1", false, Set.of("UPDATE_PASSWORD", "VERIFY_EMAIL"), Set.of("vendor_role"))));
+        MvcResult again = submit(body("jane@acme.example.com", "99-9999999"));
+        assertThat(again.getResponse().getStatus()).isEqualTo(202);
+        assertThat(again.getResponse().getContentAsString()).isEqualTo(first);
+        verify(keycloak, times(2)).sendSetPasswordEmail("kc-1");
+        verify(keycloak, times(1)).createVendorUser(anyString(), anyString(), anyString());
+        assertThat(count("vendors")).isEqualTo(1);
+    }
+
+    @Test
+    void existingLocalAccountAlreadyActivated_sendsNothing() throws Exception {
+        when(keycloak.createVendorUser(anyString(), anyString(), anyString())).thenReturn("kc-1");
+        submit(body("jane@acme.example.com", "12-3456789"));
+        when(keycloak.findUserByEmail("jane@acme.example.com"))
+                .thenReturn(Optional.of(new KeycloakUserInfo("kc-1", true, Set.of(), Set.of("vendor_role"))));
+        assertThat(submit(body("jane@acme.example.com", "99-9999999")).getResponse().getStatus()).isEqualTo(202);
+        verify(keycloak, times(1)).sendSetPasswordEmail(anyString());
+    }
+
+    @Test
+    void orphanedNeverActivatedKeycloakVendor_isDeleted_andRegistrationProceeds() throws Exception {
+        when(keycloak.findUserByEmail("jane@acme.example.com")).thenReturn(Optional.of(
+                new KeycloakUserInfo("kc-orphan", false, Set.of("VERIFY_EMAIL", "UPDATE_PASSWORD"), Set.of("vendor_role"))));
+        when(keycloak.createVendorUser(anyString(), anyString(), anyString())).thenReturn("kc-new");
+        assertThat(submit(body("jane@acme.example.com", "12-3456789")).getResponse().getStatus()).isEqualTo(202);
+        verify(keycloak).deleteUser("kc-orphan");
+        verify(keycloak).sendSetPasswordEmail("kc-new");
+        assertThat(count("vendors")).isEqualTo(1);
+    }
+
+    @Test
+    void orphanedKeycloakUserWithOtherRoles_isNeverDeleted() throws Exception {
+        when(keycloak.findUserByEmail("jane@acme.example.com")).thenReturn(Optional.of(
+                new KeycloakUserInfo("kc-sme", false, Set.of("UPDATE_PASSWORD"), Set.of("sme_role"))));
+        assertThat(submit(body("jane@acme.example.com", "12-3456789")).getResponse().getStatus()).isEqualTo(202);
+        verify(keycloak, never()).deleteUser(anyString());
+        verify(keycloak, never()).createVendorUser(anyString(), anyString(), anyString());
+        assertThat(count("vendors")).isZero();
+    }
+
+    @Test
+    void taxIdWithTooFewAlphanumerics_400() throws Exception {
+        assertThat(submit(body("jane@acme.example.com", "1-2-3")).getResponse().getStatus()).isEqualTo(400);
+    }
+
+    @Test
+    void invalidRequest_400_doesNotEchoTaxId() throws Exception {
+        MvcResult r = submit(body("not-an-email", "12-3456789"));
+        assertThat(r.getResponse().getStatus()).isEqualTo(400);
+        assertThat(r.getResponse().getContentAsString()).doesNotContain("3456789");
+    }
+
+    @Test
+    void rateLimit_variantsOfThePath_cannotBypassTheLimit() throws Exception {
+        for (String variant : List.of("/api/public/vendor%2Dregistration", "/api/public/vendor-registration/",
+                "/api/public/vendor-registration;jsessionid=abc", "/api/public/vendor-registration;x=1/")) {
+            rateLimiter.reset();
+            jdbc.update("delete from vendor_owners where vendor_id in (select id from vendors where contact_email like ?)", MINE);
+            jdbc.update("delete from vendors where contact_email like ?", MINE);
+            jdbc.update("delete from users where email like ?", MINE);
+            for (int i = 0; i < 5; i++) {
+                assertThat(submit(body("v" + i + "@acme.example.com", "21-100000" + i)).getResponse().getStatus())
+                        .isEqualTo(202);
+            }
+            int status = mvc.perform(post(URI.create(variant)).contentType(MediaType.APPLICATION_JSON)
+                            .content(mapper.writeValueAsString(body("variant@acme.example.com", "31-3333333"))))
+                    .andReturn().getResponse().getStatus();
+            // either rate limited, or never routed to the controller; never a successful registration
+            assertThat(status).as(variant).isNotEqualTo(202);
+            assertThat(count("vendors")).as(variant).isEqualTo(5);
+        }
+    }
+
+    @Test
+    void rateLimit_variantThatReachesTheController_isCountedAgainstTheSameBudget() throws Exception {
+        rateLimiter.reset();
+        for (int i = 0; i < 4; i++) {
+            submit(body("c" + i + "@acme.example.com", "41-000000" + i));
+        }
+        int viaVariant = mvc.perform(post(URI.create("/api/public/vendor-registration;jsessionid=abc"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(body("p@acme.example.com", "42-0000000"))))
+                .andReturn().getResponse().getStatus();
+        int canonical = submit(body("last@acme.example.com", "43-3333333")).getResponse().getStatus();
+        if (viaVariant == 202) {
+            assertThat(canonical).as("variant was routed, so it consumed the 5th slot").isEqualTo(429);
+        }
     }
 
     @Test

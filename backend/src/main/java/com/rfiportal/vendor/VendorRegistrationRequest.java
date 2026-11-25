@@ -52,6 +52,12 @@ public record VendorRegistrationRequest(
             @NotBlank @Email @Size(max = 320) String email) {}
 
     @JsonIgnore
+    @AssertTrue(message = "tax id must contain at least 5 letters or digits")
+    public boolean isTaxIdLongEnough() {
+        return taxId == null || TaxIdConverter.normalise(taxId).length() >= 5;
+    }
+
+    @JsonIgnore
     @AssertTrue(message = "ownership percentages must total at most 100")
     public boolean isOwnershipTotalValid() {
         if (owners == null) {

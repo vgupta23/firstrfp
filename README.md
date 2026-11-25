@@ -14,4 +14,5 @@ Backend service-account client: `rfi-portal-backend` (dev secret `REDACTED-SECRE
 
     cd backend
     ./mvnw test              # requires Docker (Testcontainers Postgres)
-    ./mvnw spring-boot:run
+    SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run   # 'dev' profile supplies dev-only RFI_CRYPTO_KEY and Keycloak client secret
+    ./mvnw test -Dtest.excluded.groups=none -Dgroups=keycloak   # real-Keycloak tests; needs docker compose up -d keycloak mailpit

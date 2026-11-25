@@ -19,6 +19,7 @@
         <java.version>21</java.version>
         <maven.compiler.release>21</maven.compiler.release>
         <!-- 1.21.4+ needed for Docker Engine 29+ (min API 1.44) -->
+        <test.excluded.groups>keycloak</test.excluded.groups>
         <testcontainers.version>1.21.4</testcontainers.version>
     </properties>
 
@@ -81,6 +82,11 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <groupId>org.awaitility</groupId>
+            <artifactId>awaitility</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>
@@ -94,6 +100,14 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- keycloak-tagged tests need the docker compose stack: ./mvnw test -Dtest.excluded.groups=none -Dgroups=keycloak -->
+                    <excludedGroups>${test.excluded.groups}</excludedGroups>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>

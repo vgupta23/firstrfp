@@ -2,34 +2,56 @@ package com.rfiportal.keycloak;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 /** Keycloak admin REST API client using a client-credentials token of the rfi-portal-backend service account. */
 @Component
 public class KeycloakAdminClientImpl implements KeycloakAdminClient {
 
+    private static final Logger log = LoggerFactory.getLogger(KeycloakAdminClientImpl.class);
     private static final List<String> ACTIONS = List.of("VERIFY_EMAIL", "UPDATE_PASSWORD");
+    private static final String VENDOR_ROLE = "vendor_role";
+    private static final Duration TOKEN_SAFETY_MARGIN = Duration.ofSeconds(30);
 
     private final RestClient http;
     private final String realm;
     private final String clientId;
     private final String clientSecret;
 
+    private String cachedToken;
+    private Instant cachedTokenValidUntil = Instant.EPOCH;
+
     public KeycloakAdminClientImpl(
             @Value("${keycloak.admin.base-url}") String baseUrl,
             @Value("${keycloak.admin.realm}") String realm,
             @Value("${keycloak.admin.client-id}") String clientId,
-            @Value("${keycloak.admin.client-secret}") String clientSecret) {
-        this.http = RestClient.builder().baseUrl(baseUrl).build();
+            @Value("${keycloak.admin.client-secret:}") String clientSecret) {
+        if (clientSecret == null || clientSecret.isBlank()) {
+            throw new IllegalArgumentException(
+                    "keycloak.admin.client-secret is not set (env KEYCLOAK_ADMIN_CLIENT_SECRET); "
+                            + "for local development run with the 'dev' Spring profile");
+        }
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(2000);
+        factory.setReadTimeout(10000);
+        this.http = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
         this.realm = realm;
         this.clientId = clientId;
         this.clientSecret = clientSecret;
@@ -44,21 +66,51 @@ public class KeycloakAdminClientImpl implements KeycloakAdminClient {
                 "lastName", lastName,
                 "enabled", true,
                 "emailVerified", false,
-                "requiredActions", ACTIONS,
-                "realmRoles", List.of("vendor_role"));
-        ResponseEntity<Void> res = http.post()
-                .uri("/admin/realms/{realm}/users", realm)
-                .header("Authorization", bearer())
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(user)
-                .retrieve()
-                .toBodilessEntity();
+                "requiredActions", ACTIONS);
+        ResponseEntity<Void> res;
+        try {
+            res = http.post()
+                    .uri("/admin/realms/{realm}/users", realm)
+                    .header("Authorization", bearer())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(user)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (HttpClientErrorException.Conflict e) {
+            throw new KeycloakUserExistsException("Keycloak user already exists", e);
+        }
         URI location = res.getHeaders().getLocation();
         if (location == null || location.getPath() == null) {
             throw new IllegalStateException("Keycloak did not return the new user's location");
         }
         String path = location.getPath();
-        return path.substring(path.lastIndexOf('/') + 1);
+        String id = path.substring(path.lastIndexOf('/') + 1);
+        try {
+            mapVendorRole(id);
+        } catch (RuntimeException e) {
+            try {
+                deleteUser(id);
+            } catch (RuntimeException cleanup) {
+                log.error("Could not delete Keycloak user {} after role mapping failed", id, cleanup);
+            }
+            throw e;
+        }
+        return id;
+    }
+
+    private void mapVendorRole(String userId) {
+        JsonNode role = http.get()
+                .uri("/admin/realms/{realm}/roles/{role}", realm, VENDOR_ROLE)
+                .header("Authorization", bearer())
+                .retrieve()
+                .body(JsonNode.class);
+        http.post()
+                .uri("/admin/realms/{realm}/users/{id}/role-mappings/realm", realm, userId)
+                .header("Authorization", bearer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(List.of(role))
+                .retrieve()
+                .toBodilessEntity();
     }
 
     @Override
@@ -75,7 +127,7 @@ public class KeycloakAdminClientImpl implements KeycloakAdminClient {
     }
 
     @Override
-    public Optional<String> findUserIdByEmail(String email) {
+    public Optional<KeycloakUserInfo> findUserByEmail(String email) {
         JsonNode users = http.get()
                 .uri(b -> b.path("/admin/realms/{realm}/users")
                         .queryParam("email", "{email}")
@@ -87,7 +139,28 @@ public class KeycloakAdminClientImpl implements KeycloakAdminClient {
         if (users == null || !users.isArray() || users.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.ofNullable(users.get(0).path("id").asText(null));
+        JsonNode u = users.get(0);
+        String id = u.path("id").asText(null);
+        if (id == null) {
+            return Optional.empty();
+        }
+        Set<String> actions = new HashSet<>();
+        u.path("requiredActions").forEach(a -> actions.add(a.asText()));
+        JsonNode mapped = http.get()
+                .uri("/admin/realms/{realm}/users/{id}/role-mappings/realm", realm, id)
+                .header("Authorization", bearer())
+                .retrieve()
+                .body(JsonNode.class);
+        Set<String> roles = new HashSet<>();
+        if (mapped != null) {
+            mapped.forEach(r -> {
+                String name = r.path("name").asText();
+                if (!name.startsWith("default-roles-")) {
+                    roles.add(name);
+                }
+            });
+        }
+        return Optional.of(new KeycloakUserInfo(id, u.path("emailVerified").asBoolean(false), actions, roles));
     }
 
     @Override
@@ -99,7 +172,11 @@ public class KeycloakAdminClientImpl implements KeycloakAdminClient {
                 .toBodilessEntity();
     }
 
-    private String bearer() {
+    private synchronized String bearer() {
+        Instant now = Instant.now();
+        if (cachedToken != null && now.isBefore(cachedTokenValidUntil)) {
+            return "Bearer " + cachedToken;
+        }
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("grant_type", "client_credentials");
         form.add("client_id", clientId);
@@ -113,6 +190,8 @@ public class KeycloakAdminClientImpl implements KeycloakAdminClient {
         if (token == null || !token.hasNonNull("access_token")) {
             throw new IllegalStateException("Keycloak token response had no access_token");
         }
-        return "Bearer " + token.get("access_token").asText();
+        cachedToken = token.get("access_token").asText();
+        cachedTokenValidUntil = now.plusSeconds(token.path("expires_in").asLong(60)).minus(TOKEN_SAFETY_MARGIN);
+        return "Bearer " + cachedToken;
     }
 }

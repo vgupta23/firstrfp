@@ -31,10 +31,20 @@ public class TaxIdConverter implements AttributeConverter<String, String> {
     private final SecretKeySpec hmacKey;
     private final SecureRandom random = new SecureRandom();
 
-    public TaxIdConverter(@Value("${rfi.crypto.key}") String base64Key) {
-        byte[] key = Base64.getDecoder().decode(base64Key);
+    public TaxIdConverter(@Value("${rfi.crypto.key:}") String base64Key) {
+        String hint = "rfi.crypto.key must be a base64-encoded 32-byte key (env RFI_CRYPTO_KEY); "
+                + "for local development run with the 'dev' Spring profile";
+        if (base64Key == null || base64Key.isBlank()) {
+            throw new IllegalArgumentException(hint);
+        }
+        byte[] key;
+        try {
+            key = Base64.getDecoder().decode(base64Key.trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(hint, e);
+        }
         if (key.length != 32) {
-            throw new IllegalArgumentException("rfi.crypto.key must be 32 bytes (base64)");
+            throw new IllegalArgumentException(hint);
         }
         this.aesKey = new SecretKeySpec(key, "AES");
         this.hmacKey = new SecretKeySpec(hmac(key, "rfi-tax-id-hash-v1".getBytes(StandardCharsets.UTF_8)), "HmacSHA256");

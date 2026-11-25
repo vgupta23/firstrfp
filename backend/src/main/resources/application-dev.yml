@@ -1,0 +1,8 @@
+# DEV ONLY: local development defaults. Never activate the dev profile outside a developer machine.
+rfi:
+  crypto:
+    key: REDACTED-SECRET
+
+keycloak:
+  admin:
+    client-secret: REDACTED-SECRET

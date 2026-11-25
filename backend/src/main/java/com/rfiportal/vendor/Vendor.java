@@ -1,5 +1,6 @@
 package com.rfiportal.vendor;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -112,6 +113,7 @@ public class Vendor {
     public String getDba() { return dba; }
     public String getEntityType() { return entityType; }
     /** Decrypted; internal use only, never put into an API response. */
+    @JsonIgnore
     public String getTaxId() { return taxId; }
     public String getTaxIdLast4() { return taxIdLast4; }
     public String getDuns() { return duns; }

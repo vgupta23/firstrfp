@@ -33,17 +33,20 @@ rfi:
   storage:
     dir: ${RFI_STORAGE_DIR:./data/uploads}
   crypto:
-    # DEV ONLY: base64 32-byte key. Override with RFI_CRYPTO_KEY in any real environment.
-    key: ${RFI_CRYPTO_KEY:REDACTED-SECRET}
+    # required: base64 32-byte key (env RFI_CRYPTO_KEY); the 'dev' profile supplies a dev-only one
+    key: ${RFI_CRYPTO_KEY:}
   registration:
     rate-limit:
       max-requests: 5
       window: 1h
+    async: true
+    pool-size: 2
+    queue-capacity: 50
 
 keycloak:
   admin:
     base-url: ${KEYCLOAK_ADMIN_BASE_URL:http://localhost:8180}
     realm: ${KEYCLOAK_ADMIN_REALM:rfi}
     client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:rfi-portal-backend}
-    # DEV ONLY default; set KEYCLOAK_ADMIN_CLIENT_SECRET elsewhere.
-    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:REDACTED-SECRET}
+    # required (env KEYCLOAK_ADMIN_CLIENT_SECRET); the 'dev' profile supplies the dev realm's secret
+    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}
