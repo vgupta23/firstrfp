@@ -6,4 +6,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UserRepository extends JpaRepository<UserAccount, UUID> {
     Optional<UserAccount> findByKeycloakSub(String keycloakSub);
+
+    boolean existsByEmailIgnoreCase(String email);
 }

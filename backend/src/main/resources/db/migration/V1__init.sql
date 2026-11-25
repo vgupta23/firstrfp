@@ -10,12 +10,35 @@ CREATE TABLE vendors (
     user_id        uuid REFERENCES users (id),
     company_name   varchar(255) NOT NULL,
     contact_email  varchar(320) NOT NULL,
+    -- addresses (registeredAddress, mailingAddress) live here as JSON
     profile        jsonb NOT NULL DEFAULT '{}'::jsonb,
+    dba            varchar(255),
+    entity_type    varchar(32),
+    tax_id_enc     varchar(512),
+    tax_id_hash    varchar(64) UNIQUE,
+    tax_id_last4   varchar(4),
+    duns           varchar(16),
+    year_established integer,
+    employee_range varchar(32),
+    naics          varchar(16),
+    website        varchar(255),
+    ca_first_name  varchar(100),
+    ca_last_name   varchar(100),
+    ca_title       varchar(100),
+    ca_phone       varchar(32),
     status         varchar(32) NOT NULL DEFAULT 'REGISTERED'
         CHECK (status IN ('REGISTERED','DOCS_SUBMITTED','QUALIFIED','REJECTED','EXPIRED')),
     qualified_until timestamptz,
     created_at     timestamptz NOT NULL DEFAULT now(),
     updated_at     timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE vendor_owners (
+    id                uuid PRIMARY KEY,
+    vendor_id         uuid NOT NULL REFERENCES vendors (id),
+    name              varchar(255) NOT NULL,
+    title             varchar(100) NOT NULL,
+    ownership_percent numeric(5,2) NOT NULL CHECK (ownership_percent >= 0 AND ownership_percent <= 100)
 );
 
 CREATE TABLE vendor_documents (
