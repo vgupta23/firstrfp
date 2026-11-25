@@ -69,7 +69,8 @@ class QuestionBankTest extends AbstractIntegrationTest {
 
     @Test
     void questionJsonWithTrailingGarbage_400() throws Exception {
-        for (String bad : List.of(q("tg", "T") + " garbage", q("tg", "T") + q("tg2", "T"))) {
+        for (String bad : List.of(q("tg", "T") + " garbage", q("tg", "T") + q("tg2", "T"),
+                q("tg", "T\\u0000x"))) {
             mvc.perform(post("/api/bank").with(as("sub-bank-sme_role", "sme_role"))
                             .contentType(MediaType.APPLICATION_JSON).content(body("c", List.of(), bad)))
                     .andExpect(status().isBadRequest());

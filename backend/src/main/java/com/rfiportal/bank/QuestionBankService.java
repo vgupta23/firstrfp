@@ -1,8 +1,6 @@
 package com.rfiportal.bank;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rfiportal.security.CurrentUser;
 import java.time.Clock;
 import java.util.List;
@@ -16,12 +14,10 @@ import org.springframework.web.server.ResponseStatusException;
 public class QuestionBankService {
 
     private final QuestionBankRepository repository;
-    private final ObjectMapper mapper;
     private final Clock clock;
 
-    public QuestionBankService(QuestionBankRepository repository, ObjectMapper mapper, Clock clock) {
+    public QuestionBankService(QuestionBankRepository repository, Clock clock) {
         this.repository = repository;
-        this.mapper = mapper;
         this.clock = clock;
     }
 

@@ -1,8 +1,6 @@
 package com.rfiportal.rfi;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.rfiportal.audit.AuditService;
@@ -32,12 +30,10 @@ public class RfiService {
     private final AuditService audit;
     private final Clock clock;
     private final QuestionBankService bank;
-    private final ObjectMapper mapper;
 
     public RfiService(RfiRepository rfis, RfiNumberGenerator numbers, AuditService audit, Clock clock,
-            QuestionBankService bank, ObjectMapper mapper) {
+            QuestionBankService bank) {
         this.bank = bank;
-        this.mapper = mapper;
         this.rfis = rfis;
         this.numbers = numbers;
         this.audit = audit;

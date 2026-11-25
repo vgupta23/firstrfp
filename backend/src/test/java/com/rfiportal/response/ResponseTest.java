@@ -211,6 +211,7 @@ class ResponseTest extends WorkflowTestSupport {
         UUID rfi = publishedRfi();
         TestVendor v = qualified();
         for (String bad : List.of("not json", "[1,2]", "\"str\"", "42", "null", "{\"a\":", "", "{\"a\":1} garbage", "{} {}", "{\"a\":1,\"a\":2}",
+                "{\"q1\":\"\\u0000\"}", "{\"a\\u0000b\":1}", "{\"q\":[1,[\"x\\u0000\"]]}",
                 "[".repeat(1100) + "]".repeat(1100), "{\"a\":" .repeat(1100) + "1" + "}".repeat(1100))) {
             save(rfi, v.caller(), bad).andExpect(status().isBadRequest());
         }
@@ -218,6 +219,8 @@ class ResponseTest extends WorkflowTestSupport {
                 .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
         String big = "{\"q1\":\"" + "x".repeat(1_048_576) + "\"}";
         save(rfi, v.caller(), big).andExpect(status().isBadRequest());
+        // multi-byte: ~600k two-byte characters is under 1M chars but over 1 MB
+        save(rfi, v.caller(), "{\"q1\":\"" + "\u00e9".repeat(600_000) + "\"}").andExpect(status().isBadRequest());
         assertThat(rows(rfi)).isZero();
     }
 
