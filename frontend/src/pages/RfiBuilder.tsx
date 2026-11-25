@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/AuthContext';
@@ -14,6 +14,7 @@ import {
   type WorkflowAction,
 } from '../api/rfis';
 import { ErrorAlert } from '../components/ErrorAlert';
+import { RetryableLazy } from '../components/RetryableLazy';
 import { QuestionBankPicker } from '../components/QuestionBankPicker';
 import { StatusBadge } from '../components/StatusBadge';
 import { collectQuestions, parseObject } from '../components/surveyJson';
@@ -21,7 +22,7 @@ import { formatLocal } from '../components/formatDate';
 import { useUnsavedGuard } from '../components/useUnsavedGuard';
 
 // The Creator is heavy: keep it out of the main bundle.
-const SurveyCreatorPanel = lazy(() => import('../components/SurveyCreatorPanel'));
+const loadCreatorPanel = () => import('../components/SurveyCreatorPanel');
 
 const LEGAL_EDITABLE: RfiStatus[] = ['DRAFT', 'LEGAL_REVIEW', 'APPROVED'];
 const OWNER_EDITABLE: RfiStatus[] = ['DRAFT', 'APPROVED'];
@@ -184,9 +185,11 @@ export function RfiBuilder() {
         </div>
       )}
 
-      <Suspense fallback={<p role="status">Loading editor…</p>}>
-        <SurveyCreatorPanel json={draft ?? serverJson} readOnly={!canEdit} onChange={setDraft} />
-      </Suspense>
+      <RetryableLazy
+        load={loadCreatorPanel}
+        label="The form designer"
+        componentProps={{ json: draft ?? serverJson, readOnly: !canEdit, onChange: setDraft }}
+      />
 
       {canPromote && questions.length > 0 && (
         <section aria-label="Questions" className="panel">
