@@ -116,4 +116,27 @@ describe('AdminHome', () => {
     );
     expect(await screen.findByRole('alert')).toHaveTextContent('A user with this email already exists');
   });
+
+  it('pages through users with first/max', async () => {
+    const full = Array.from({ length: 50 }, (_, i) => user({ id: `p${i}`, email: `p${i}@example.com` }));
+    vi.mocked(staff.listAdminUsers).mockImplementation((first = 0) => Promise.resolve(first === 0 ? full : [user({ id: 'last', email: 'last@example.com' })]));
+    wrap();
+    await screen.findByText('p0@example.com');
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByText('last@example.com');
+    expect(staff.listAdminUsers).toHaveBeenCalledWith(50, 50);
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Previous' }));
+    await screen.findByText('p0@example.com');
+  });
+
+  it('shows the last-admin 409 message on disable', async () => {
+    vi.mocked(staff.setAdminUserEnabled).mockRejectedValue(new ApiError(409, 'At least one enabled administrator must remain', true));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    wrap();
+    const row = await rowOf('sme@example.com');
+    await userEvent.click(within(row).getByRole('button', { name: 'Disable' }));
+    expect(await within(row).findByRole('alert')).toHaveTextContent('At least one enabled administrator must remain');
+  });
 });

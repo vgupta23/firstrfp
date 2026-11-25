@@ -46,6 +46,7 @@ export const staffKeys = {
   vendor: (id: string) => ['vendors', 'detail', id] as const,
   vendorsAll: ['vendors'] as const,
   users: ['admin', 'users'] as const,
+  usersPage: (first: number) => ['admin', 'users', first] as const,
 };
 
 const seg = encodeURIComponent;
@@ -65,7 +66,8 @@ export const createBankItem = (input: BankInput) => api<BankItem>('/api/bank', p
 export const updateBankItem = (id: string, input: BankInput) => api<BankItem>(`/api/bank/${seg(id)}`, put(input));
 export const deactivateBankItem = (id: string) => api<void>(`/api/bank/${seg(id)}`, { method: 'DELETE' });
 
-export const listAdminUsers = (first = 0, max = 100) => api<AdminUser[]>(`/api/admin/users?first=${first}&max=${max}`);
+export const ADMIN_PAGE_SIZE = 50;
+export const listAdminUsers = (first = 0, max = ADMIN_PAGE_SIZE) => api<AdminUser[]>(`/api/admin/users?first=${first}&max=${max}`);
 export const createAdminUser = (input: CreateUserInput) => api<AdminUser>('/api/admin/users', post(input));
 export const setAdminUserRoles = (id: string, roles: string[]) => api<AdminUser>(`/api/admin/users/${seg(id)}/roles`, put({ roles }));
 export const setAdminUserEnabled = (id: string, enabled: boolean) => api<AdminUser>(`/api/admin/users/${seg(id)}/enabled`, put({ enabled }));

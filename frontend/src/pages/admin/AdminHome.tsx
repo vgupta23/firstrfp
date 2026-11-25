@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  createAdminUser, INTERNAL_ROLES, listAdminUsers, setAdminUserEnabled, setAdminUserRoles, staffKeys,
+  ADMIN_PAGE_SIZE, createAdminUser, INTERNAL_ROLES, listAdminUsers, setAdminUserEnabled, setAdminUserRoles, staffKeys,
   type AdminUser, type InternalRole,
 } from '../../api/staff';
 import { useAuth } from '../../auth/AuthContext';
@@ -119,8 +119,13 @@ function CreateUser() {
 
 export function AdminHome() {
   const { user } = useAuth();
-  const users = useQuery({ queryKey: staffKeys.users, queryFn: () => listAdminUsers() });
-  const myEmail = user?.email.toLowerCase();
+  const [first, setFirst] = useState(0);
+  const users = useQuery({
+    queryKey: staffKeys.usersPage(first),
+    queryFn: () => listAdminUsers(first, ADMIN_PAGE_SIZE),
+    placeholderData: keepPreviousData,
+  });
+  const myEmail = user?.email?.toLowerCase();
 
   return (
     <section>
@@ -139,6 +144,11 @@ export function AdminHome() {
           </tbody>
         </table>
       )}
+      <div className="row">
+        <button type="button" onClick={() => setFirst(Math.max(0, first - ADMIN_PAGE_SIZE))} disabled={first === 0}>Previous</button>
+        <span className="muted">Users {first + 1} to {first + (users.data?.length ?? 0)}</span>
+        <button type="button" onClick={() => setFirst(first + ADMIN_PAGE_SIZE)} disabled={(users.data?.length ?? 0) < ADMIN_PAGE_SIZE}>Next</button>
+      </div>
     </section>
   );
 }

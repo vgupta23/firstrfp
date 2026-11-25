@@ -81,7 +81,10 @@ beforeEach(() => {
   vi.mocked(staff.listVendors).mockResolvedValue([summary()]);
   vi.mocked(staff.getVendor).mockResolvedValue(profile());
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe('VettingQueue', () => {
   it('lists DOCS_SUBMITTED by default and switches the status filter', async () => {
@@ -162,6 +165,7 @@ describe('VettingQueue', () => {
   });
 
   it('download fetches a Blob through the api client and saves it without a token in the URL', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const blob = new Blob(['x'], { type: 'application/pdf' });
     vi.mocked(staff.downloadVendorDocument).mockResolvedValue(blob);
     const create = vi.fn(() => 'blob:abc');
@@ -175,6 +179,8 @@ describe('VettingQueue', () => {
     await waitFor(() => expect(staff.downloadVendorDocument).toHaveBeenCalledWith('v1', 'd1'));
     await waitFor(() => expect(click).toHaveBeenCalled());
     expect(create).toHaveBeenCalledWith(blob);
+    expect(revoke).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(30_000);
     expect(revoke).toHaveBeenCalledWith('blob:abc');
   });
 });

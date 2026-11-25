@@ -7,10 +7,12 @@ import { ADMIN, LEGAL } from '../auth/roles';
 import { ErrorAlert } from '../components/ErrorAlert';
 import { parseObject, questionTitle } from '../components/surveyJson';
 
+const MAX_JSON_BYTES = 64 * 1024;
 const TEMPLATE = '{\n  "type": "text",\n  "name": "question1",\n  "title": "Your question"\n}';
 
 /** Returns an error message, or null when the text is a JSON object with a string name and type. */
 function validateQuestionJson(text: string): string | null {
+  if (new TextEncoder().encode(text).length > MAX_JSON_BYTES) return 'The question JSON must be at most 64 KB';
   let v: unknown;
   try {
     v = JSON.parse(text);
@@ -66,6 +68,7 @@ function Editor({ draft, onDone }: { draft: Draft; onDone(): void }) {
       </div>
       <label htmlFor={`${id}-json`}>Question JSON</label>
       <textarea id={`${id}-json`} rows={8} spellCheck={false} value={d.json} onChange={(e) => setD({ ...d, json: e.target.value })} />
+      <p className="muted">{new TextEncoder().encode(d.json).length} / {MAX_JSON_BYTES} bytes</p>
       {localError && <p role="alert" className="error">{localError}</p>}
       {!localError && <ErrorAlert error={save.error} />}
       <div className="row">

@@ -28,7 +28,8 @@ function saveBlob(blob: Blob, fileName: string): void {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  // Firefox may start the download asynchronously; revoke later
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 function Detail({ vendorId }: { vendorId: string }) {

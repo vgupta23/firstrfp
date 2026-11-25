@@ -84,6 +84,19 @@ describe('QuestionBankPage', () => {
     expect(staff.createBankItem).not.toHaveBeenCalled();
   });
 
+  it('rejects question JSON over 64 KB client-side', async () => {
+    wrap(['sme_role']);
+    await screen.findByText(EVIL);
+    await userEvent.click(screen.getByRole('button', { name: 'Add question' }));
+    const box = screen.getByLabelText('Question JSON');
+    await userEvent.clear(box);
+    await userEvent.click(box);
+    await userEvent.paste(JSON.stringify({ type: 'text', name: 'n', title: 'x'.repeat(70_000) }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/64 KB/);
+    expect(staff.createBankItem).not.toHaveBeenCalled();
+  });
+
   it('adds a question with category and tags', async () => {
     vi.mocked(staff.createBankItem).mockResolvedValue(item);
     wrap(['sme_role']);
