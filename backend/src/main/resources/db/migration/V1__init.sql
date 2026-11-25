@@ -33,7 +33,8 @@ CREATE TABLE question_bank (
     id         uuid PRIMARY KEY,
     category   varchar(128),
     title      varchar(512) NOT NULL,
-    definition jsonb NOT NULL,
+    tags       text[] NOT NULL DEFAULT '{}',
+    question_json jsonb NOT NULL,
     active     boolean NOT NULL DEFAULT true,
     created_by uuid REFERENCES users (id),
     created_at timestamptz NOT NULL DEFAULT now()
