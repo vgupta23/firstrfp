@@ -31,4 +31,9 @@ public final class ResponseDtos {
 
     /** Vendor dashboard row. */
     public record ResponseSummary(UUID rfiId, String rfiNumber, String title, RfiStatus rfiStatus, Instant updatedAt) {}
+
+    /** A vendor's own past response with the frozen survey version it answered (no draft, no staff data). */
+    public record OwnResponseDetail(UUID rfiId, String rfiNumber, String title, RfiStatus rfiStatus, Instant closeAt,
+            UUID versionId, int versionNo, String surveyJson, String answersJson, Instant submittedAt,
+            Instant updatedAt) {}
 }

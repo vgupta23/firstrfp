@@ -1,6 +1,7 @@
 package com.rfiportal.response;
 
 import com.rfiportal.response.ResponseDtos.OwnResponse;
+import com.rfiportal.response.ResponseDtos.OwnResponseDetail;
 import com.rfiportal.response.ResponseDtos.ResponseSummary;
 import com.rfiportal.response.ResponseDtos.SaveRequest;
 import com.rfiportal.response.ResponseDtos.StaffResponse;
@@ -40,6 +41,12 @@ public class ResponseController {
     @PreAuthorize("hasRole('VENDOR_ROLE')")
     public List<ResponseSummary> listOwn(CurrentUser me) {
         return service.listOwn(me);
+    }
+
+    @GetMapping("/api/vendor/responses/{rfiId}")
+    @PreAuthorize("hasRole('VENDOR_ROLE')")
+    public OwnResponseDetail getOwnDetail(CurrentUser me, @PathVariable UUID rfiId) {
+        return service.getOwnDetail(me, rfiId);
     }
 
     @GetMapping("/api/rfis/{id}/responses")

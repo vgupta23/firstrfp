@@ -248,4 +248,53 @@ class ResponseTest extends WorkflowTestSupport {
         assertThat(audits(id, "RESPONSE_SUBMITTED")).isEqualTo(1);
         assertThat(audits(id, "RESPONSE_UPDATED")).isEqualTo(n - 1);
     }
+
+    private ResultActions detail(UUID rfiId, RequestPostProcessor who) throws Exception {
+        return mvc.perform(get("/api/vendor/responses/" + rfiId).with(who));
+    }
+
+    @Test
+    void ownDetail_servesAnsweredFrozenVersion_evenAfterCloseAndNewerVersion() throws Exception {
+        UUID rfi = publishedRfi();
+        TestVendor v = qualified();
+        JsonNode saved = body(save(rfi, v.caller(), ANSWERS).andExpect(status().isOk()));
+        UUID answered = UUID.fromString(saved.get("versionId").asText());
+        jdbc.update("insert into rfi_versions (id, rfi_id, version_no, survey_json, approved_by, approved_at) "
+                + "select ?, rfi_id, version_no + 1, '{\"elements\":[]}', approved_by, now() from rfi_versions where id = ?",
+                UUID.randomUUID(), answered);
+        act(rfi, "close", sme()).andExpect(status().isOk());
+
+        JsonNode d = body(detail(rfi, v.caller()).andExpect(status().isOk()));
+        assertThat(d.fieldNames()).toIterable().containsExactlyInAnyOrder("rfiId", "rfiNumber", "title", "rfiStatus",
+                "closeAt", "versionId", "versionNo", "surveyJson", "answersJson", "submittedAt", "updatedAt");
+        assertThat(d.get("rfiStatus").asText()).isEqualTo("CLOSED");
+        assertThat(d.get("versionId").asText()).isEqualTo(answered.toString());
+        assertThat(d.get("surveyJson").asText()).isEqualTo(
+                jdbc.queryForObject("select survey_json from rfi_versions where id = ?", String.class, answered));
+        assertThat(json.readTree(d.get("answersJson").asText())).isEqualTo(json.readTree(ANSWERS));
+    }
+
+    @Test
+    void ownDetail_worksForExpiredAndRejectedVendors() throws Exception {
+        UUID rfi = publishedRfi();
+        TestVendor v = qualified();
+        save(rfi, v.caller(), ANSWERS).andExpect(status().isOk());
+        for (String st : List.of("EXPIRED", "REJECTED")) {
+            jdbc.update("update vendors set status = ? where id = ?", st, v.vendorId());
+            detail(rfi, v.caller()).andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void ownDetail_404ForOthersNoneOrUnknown_403Staff_401Anonymous() throws Exception {
+        UUID rfi = publishedRfi();
+        TestVendor owner = qualified();
+        TestVendor other = qualified();
+        save(rfi, owner.caller(), ANSWERS).andExpect(status().isOk());
+        detail(rfi, other.caller()).andExpect(status().isNotFound());
+        detail(UUID.randomUUID(), owner.caller()).andExpect(status().isNotFound());
+        detail(rfi, sme()).andExpect(status().isForbidden());
+        detail(rfi, legal()).andExpect(status().isForbidden());
+        mvc.perform(get("/api/vendor/responses/" + rfi)).andExpect(status().isUnauthorized());
+    }
 }

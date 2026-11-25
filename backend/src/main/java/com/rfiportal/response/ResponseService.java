@@ -4,6 +4,7 @@ import com.rfiportal.audit.AuditService;
 import com.rfiportal.common.JsonInput;
 import com.rfiportal.notify.DomainEvents.ResponseReceived;
 import com.rfiportal.response.ResponseDtos.OwnResponse;
+import com.rfiportal.response.ResponseDtos.OwnResponseDetail;
 import com.rfiportal.response.ResponseDtos.ResponseSummary;
 import com.rfiportal.response.ResponseDtos.StaffResponse;
 import com.rfiportal.rfi.Rfi;
@@ -93,6 +94,19 @@ public class ResponseService {
                 .orElseThrow(ResponseService::rfiNotFound);
         return responses.findByRfiIdAndVendorId(rfiId, vendor.getId()).map(OwnResponse::from)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No response"));
+    }
+
+    /** The caller's own response with the frozen version it answered; any vendor status; 404 otherwise. */
+    @Transactional(readOnly = true)
+    public OwnResponseDetail getOwnDetail(CurrentUser me, UUID rfiId) {
+        Vendor vendor = vendors.findByUserId(me.userId()).orElseThrow(ResponseService::rfiNotFound);
+        SubmittedResponse r = responses.findByRfiIdAndVendorId(rfiId, vendor.getId())
+                .orElseThrow(ResponseService::rfiNotFound);
+        Rfi rfi = rfis.findById(rfiId).orElseThrow(ResponseService::rfiNotFound);
+        RfiVersion v = versions.findById(r.getVersionId()).orElseThrow(ResponseService::rfiNotFound);
+        return new OwnResponseDetail(rfi.getId(), rfi.getRfiNumber(), rfi.getTitle(), rfi.getStatus(),
+                rfi.getCloseAt(), v.getId(), v.getVersionNo(), v.getSurveyJson(), r.getAnswersJson(),
+                r.getSubmittedAt(), r.getUpdatedAt());
     }
 
     /** The vendor's own responses for the dashboard, newest first; any vendor status. */

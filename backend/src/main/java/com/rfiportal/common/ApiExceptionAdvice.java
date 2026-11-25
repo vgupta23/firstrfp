@@ -1,0 +1,32 @@
+package com.rfiportal.common;
+
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * Exposes the curated reason of a ResponseStatusException. Only this exception type is handled; every other
+ * exception keeps Spring Boot's default error body, which carries no message. Reasons thrown in this code base are
+ * fixed texts (no tax IDs, emails or tokens), so they are safe to return.
+ */
+@RestControllerAdvice
+public class ApiExceptionAdvice {
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<Map<String, Object>> handle(ResponseStatusException e, HttpServletRequest request) {
+        HttpStatusCode code = e.getStatusCode();
+        HttpStatus known = HttpStatus.resolve(code.value());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", code.value());
+        body.put("error", known == null ? "Error" : known.getReasonPhrase());
+        body.put("message", e.getReason() == null ? "" : e.getReason());
+        body.put("path", request.getRequestURI());
+        return ResponseEntity.status(code).headers(e.getHeaders()).body(body);
+    }
+}
