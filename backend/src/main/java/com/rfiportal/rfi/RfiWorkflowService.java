@@ -151,6 +151,12 @@ public class RfiWorkflowService {
     }
 
     @Transactional(readOnly = true)
+    public List<RfiVersion> versions(UUID id) {
+        get(id);
+        return versions.findByRfiIdOrderByVersionNoAsc(id);
+    }
+
+    @Transactional(readOnly = true)
     public List<AuditLog> history(CurrentUser me, UUID id) {
         get(id);
         return audit.history("RFI", id);

@@ -224,6 +224,24 @@ class RfiWorkflowTest extends WorkflowTestSupport {
     }
 
     @Test
+    void versions_staffSeeFrozenSurveyJson_vendorForbidden_unauthenticated401_unknown404() throws Exception {
+        UUID id = publishedRfi();
+        for (var who : List.of(sme(), legal(), admin())) {
+            JsonNode v = json.readTree(mvc.perform(get("/api/rfis/" + id + "/versions").with(who))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            assertThat(v).hasSize(1);
+            assertThat(v.get(0).fieldNames()).toIterable()
+                    .containsExactlyInAnyOrder("id", "versionNo", "approvedAt", "surveyJson");
+            assertThat(v.get(0).get("versionNo").asInt()).isEqualTo(1);
+            assertThat(v.get(0).get("surveyJson").asText()).contains("\"elements\"");
+        }
+        mvc.perform(get("/api/rfis/" + id + "/versions").with(as("sub-wf-vendor", "vendor_role")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/rfis/" + id + "/versions")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/rfis/" + UUID.randomUUID() + "/versions").with(sme())).andExpect(status().isNotFound());
+    }
+
+    @Test
     void scopeActiveExcludesClosed_scopeHistoryOnlyClosed() throws Exception {
         UUID open = newRfiWithSurvey();
         UUID closed = publishedRfi();

@@ -46,6 +46,12 @@ public class RfiController {
         }
     }
 
+    public record VersionResponse(UUID id, int versionNo, java.time.Instant approvedAt, String surveyJson) {
+        static VersionResponse from(RfiVersion v) {
+            return new VersionResponse(v.getId(), v.getVersionNo(), v.getApprovedAt(), v.getSurveyJson());
+        }
+    }
+
     private final RfiService service;
     private final RfiWorkflowService workflow;
 
@@ -70,6 +76,12 @@ public class RfiController {
     @PreAuthorize("hasAnyRole('SME_ROLE','LEGAL_ROLE','ADMIN_ROLE')")
     public List<AuditEntryResponse> history(CurrentUser me, @PathVariable UUID id) {
         return workflow.history(me, id).stream().map(AuditEntryResponse::from).toList();
+    }
+
+    @GetMapping("/{id}/versions")
+    @PreAuthorize("hasAnyRole('SME_ROLE','LEGAL_ROLE','ADMIN_ROLE')")
+    public List<VersionResponse> versions(@PathVariable UUID id) {
+        return workflow.versions(id).stream().map(VersionResponse::from).toList();
     }
 
     @PostMapping("/{id}/submit")
