@@ -32,4 +32,28 @@ class SecurityTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.email").value("sme@example.com"))
                 .andExpect(jsonPath("$.roles[0]").value("sme_role"));
     }
+
+    private org.springframework.test.web.servlet.ResultActions meWith(Object realmAccess) throws Exception {
+        return mvc.perform(get("/api/me").with(jwt().jwt(j -> {
+            j.subject("sub-odd").claim("email", "odd@example.com");
+            if (realmAccess != null) {
+                j.claim("realm_access", realmAccess);
+            }
+        })));
+    }
+
+    @Test
+    void missingRealmAccess_returnsNoRoles() throws Exception {
+        meWith(null).andExpect(status().isOk()).andExpect(jsonPath("$.roles").isEmpty());
+    }
+
+    @Test
+    void nonMapRealmAccess_returnsNoRoles() throws Exception {
+        meWith("sme_role").andExpect(status().isOk()).andExpect(jsonPath("$.roles").isEmpty());
+    }
+
+    @Test
+    void rolesNotCollection_returnsNoRoles() throws Exception {
+        meWith(Map.of("roles", "sme_role")).andExpect(status().isOk()).andExpect(jsonPath("$.roles").isEmpty());
+    }
 }

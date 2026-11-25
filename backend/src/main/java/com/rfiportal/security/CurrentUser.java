@@ -29,10 +29,10 @@ public record CurrentUser(UUID userId, String email, Set<String> roles) {
     }
 
     static Collection<String> realmRoles(Jwt jwt) {
-        Map<String, Object> realmAccess = jwt.getClaimAsMap("realm_access");
-        if (realmAccess == null || !(realmAccess.get("roles") instanceof Collection<?> roles)) {
+        Object realmAccess = jwt.getClaim("realm_access");
+        if (!(realmAccess instanceof Map<?, ?> map) || !(map.get("roles") instanceof Collection<?> roles)) {
             return List.of();
         }
-        return roles.stream().map(String::valueOf).toList();
+        return roles.stream().filter(java.util.Objects::nonNull).map(String::valueOf).toList();
     }
 }

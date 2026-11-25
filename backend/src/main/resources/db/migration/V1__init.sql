@@ -11,7 +11,8 @@ CREATE TABLE vendors (
     company_name   varchar(255) NOT NULL,
     contact_email  varchar(320) NOT NULL,
     profile        jsonb NOT NULL DEFAULT '{}'::jsonb,
-    status         varchar(32) NOT NULL DEFAULT 'PENDING',
+    status         varchar(32) NOT NULL DEFAULT 'REGISTERED'
+        CHECK (status IN ('REGISTERED','DOCS_SUBMITTED','QUALIFIED','REJECTED','EXPIRED')),
     qualified_until timestamptz,
     created_at     timestamptz NOT NULL DEFAULT now(),
     updated_at     timestamptz NOT NULL DEFAULT now()
@@ -42,7 +43,8 @@ CREATE TABLE rfis (
     id          uuid PRIMARY KEY,
     rfi_number  varchar(32) NOT NULL UNIQUE,
     title       varchar(512) NOT NULL,
-    status      varchar(32) NOT NULL DEFAULT 'DRAFT',
+    status      varchar(32) NOT NULL DEFAULT 'DRAFT'
+        CHECK (status IN ('DRAFT','LEGAL_REVIEW','APPROVED','PUBLISHED','CLOSED')),
     owner_id    uuid NOT NULL REFERENCES users (id),
     definition  jsonb NOT NULL DEFAULT '{}'::jsonb,
     created_at  timestamptz NOT NULL DEFAULT now(),
@@ -66,7 +68,8 @@ CREATE TABLE rfi_responses (
     vendor_id    uuid NOT NULL REFERENCES vendors (id),
     version_id   uuid REFERENCES rfi_versions (id),
     answers      jsonb NOT NULL DEFAULT '{}'::jsonb,
-    status       varchar(32) NOT NULL DEFAULT 'DRAFT',
+    status       varchar(32) NOT NULL DEFAULT 'DRAFT'
+        CHECK (status IN ('DRAFT','SUBMITTED','WITHDRAWN')),
     submitted_at timestamptz,
     updated_at   timestamptz NOT NULL DEFAULT now(),
     UNIQUE (rfi_id, vendor_id)
