@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,7 @@ public class KeycloakAdminClientImpl implements KeycloakAdminClient {
     private static final Logger log = LoggerFactory.getLogger(KeycloakAdminClientImpl.class);
     private static final List<String> ACTIONS = List.of("VERIFY_EMAIL", "UPDATE_PASSWORD");
     private static final String VENDOR_ROLE = "vendor_role";
+    private static final int ROLE_PAGE_SIZE = 100;
     private static final Duration TOKEN_SAFETY_MARGIN = Duration.ofSeconds(30);
 
     private final RestClient http;
@@ -172,6 +174,35 @@ public class KeycloakAdminClientImpl implements KeycloakAdminClient {
                 .header("Authorization", bearer())
                 .retrieve()
                 .toBodilessEntity();
+    }
+
+    @Override
+    public List<String> findEmailsByRole(String role) {
+        List<String> emails = new ArrayList<>();
+        for (int first = 0;; first += ROLE_PAGE_SIZE) {
+            int offset = first;
+            JsonNode page = http.get()
+                    .uri(b -> b.path("/admin/realms/{realm}/roles/{role}/users")
+                            .queryParam("first", offset)
+                            .queryParam("max", ROLE_PAGE_SIZE)
+                            .build(realm, role))
+                    .header("Authorization", bearer())
+                    .retrieve()
+                    .body(JsonNode.class);
+            if (page == null || !page.isArray()) {
+                break;
+            }
+            for (JsonNode u : page) {
+                String email = u.path("email").asText("").strip();
+                if (u.path("enabled").asBoolean(false) && !email.isEmpty()) {
+                    emails.add(email);
+                }
+            }
+            if (page.size() < ROLE_PAGE_SIZE) {
+                break;
+            }
+        }
+        return emails;
     }
 
     private synchronized String bearer() {

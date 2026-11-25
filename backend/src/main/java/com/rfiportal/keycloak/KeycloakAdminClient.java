@@ -1,5 +1,6 @@
 package com.rfiportal.keycloak;
 
+import java.util.List;
 import java.util.Optional;
 
 /** Operations on Keycloak users, performed with the backend service account. */
@@ -22,4 +23,7 @@ public interface KeycloakAdminClient {
     }
 
     void deleteUser(String keycloakUserId);
+
+    /** Emails of all enabled users holding the given realm role (roles live only in Keycloak); blanks are skipped. */
+    List<String> findEmailsByRole(String role);
 }

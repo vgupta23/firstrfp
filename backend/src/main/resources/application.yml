@@ -35,6 +35,13 @@ management:
       enabled: false
 
 rfi:
+  # base of the links in notification emails
+  public-base-url: ${RFI_PUBLIC_BASE_URL:http://localhost:5173}
+  notify:
+    from: ${RFI_MAIL_FROM:no-reply@rfi-portal.local}
+    async: true
+    pool-size: 2
+    queue-capacity: 200
   storage:
     dir: ${RFI_STORAGE_DIR:./data/uploads}
   crypto:

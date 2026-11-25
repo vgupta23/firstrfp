@@ -61,4 +61,10 @@ class KeycloakAdminClientIT {
         }
         assertThat(client.findUserByEmail(email)).isEqualTo(Optional.empty());
     }
+
+    @Test
+    void findEmailsByRole_returnsSeededUsersOfThatRole() {
+        assertThat(client.findEmailsByRole("legal_role")).contains("legal@example.com").doesNotContain("sme@example.com");
+        assertThat(client.findEmailsByRole("sme_role")).contains("sme@example.com").doesNotContain("legal@example.com");
+    }
 }

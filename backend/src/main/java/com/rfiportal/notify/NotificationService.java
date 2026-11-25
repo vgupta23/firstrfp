@@ -1,0 +1,221 @@
+package com.rfiportal.notify;
+
+import com.rfiportal.keycloak.KeycloakAdminClient;
+import com.rfiportal.notify.DomainEvents.ResponseReceived;
+import com.rfiportal.notify.DomainEvents.RfiApproved;
+import com.rfiportal.notify.DomainEvents.RfiClosed;
+import com.rfiportal.notify.DomainEvents.RfiPublished;
+import com.rfiportal.notify.DomainEvents.RfiReturned;
+import com.rfiportal.notify.DomainEvents.RfiSubmitted;
+import com.rfiportal.notify.DomainEvents.VendorQualified;
+import com.rfiportal.notify.DomainEvents.VendorRejected;
+import com.rfiportal.notify.EmailTemplates.Email;
+import com.rfiportal.notify.EmailTemplates.RfiRef;
+import com.rfiportal.rfi.Rfi;
+import com.rfiportal.rfi.RfiRepository;
+import com.rfiportal.user.UserAccount;
+import com.rfiportal.user.UserRepository;
+import com.rfiportal.vendor.Vendor;
+import com.rfiportal.vendor.VendorRepository;
+import jakarta.annotation.PreDestroy;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.task.SyncTaskExecutor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+/**
+ * Sends the workflow emails. Every listener runs after the originating transaction committed and hands the work to a
+ * small dedicated executor (inline when rfi.notify.async=false, used by tests) so a slow SMTP or Keycloak never blocks
+ * a request. Nothing here may propagate: failures are logged with event type and ids only.
+ *
+ * To support a new event add one listener method that calls dispatch(...) and one template in EmailTemplates.
+ */
+@Component
+public class NotificationService {
+
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
+    private static final String LEGAL_ROLE = "legal_role";
+
+    private final JavaMailSender mailSender;
+    private final KeycloakAdminClient keycloak;
+    private final RfiRepository rfis;
+    private final VendorRepository vendors;
+    private final UserRepository users;
+    private final JdbcTemplate jdbc;
+    private final String baseUrl;
+    private final String from;
+    private final Executor executor;
+    private final ThreadPoolTaskExecutor pool;
+
+    public NotificationService(JavaMailSender mailSender, KeycloakAdminClient keycloak, RfiRepository rfis,
+            VendorRepository vendors, UserRepository users, JdbcTemplate jdbc,
+            @Value("${rfi.public-base-url:http://localhost:5173}") String baseUrl,
+            @Value("${rfi.notify.from:no-reply@rfi-portal.local}") String from,
+            @Value("${rfi.notify.async:true}") boolean async,
+            @Value("${rfi.notify.pool-size:2}") int poolSize,
+            @Value("${rfi.notify.queue-capacity:200}") int queueCapacity) {
+        this.mailSender = mailSender;
+        this.keycloak = keycloak;
+        this.rfis = rfis;
+        this.vendors = vendors;
+        this.users = users;
+        this.jdbc = jdbc;
+        this.baseUrl = baseUrl;
+        this.from = from;
+        if (async) {
+            pool = new ThreadPoolTaskExecutor();
+            pool.setThreadNamePrefix("notify-");
+            pool.setCorePoolSize(poolSize);
+            pool.setMaxPoolSize(poolSize);
+            pool.setQueueCapacity(queueCapacity);
+            pool.setWaitForTasksToCompleteOnShutdown(true);
+            pool.setAwaitTerminationSeconds(30);
+            pool.initialize();
+            executor = pool;
+        } else {
+            pool = null;
+            executor = new SyncTaskExecutor();
+        }
+    }
+
+    @PreDestroy
+    void shutdown() {
+        if (pool != null) {
+            pool.shutdown();
+        }
+    }
+
+    // ---- listeners: one per event
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(RfiSubmitted e) {
+        dispatch("RfiSubmitted", e.rfiId(), () -> forRfi(e.rfiId(), EmailTemplates::submitted, this::legalEmails));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(RfiApproved e) {
+        dispatch("RfiApproved", e.rfiId(), () -> forRfi(e.rfiId(), EmailTemplates::approved, this::creatorEmail));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(RfiReturned e) {
+        dispatch("RfiReturned", e.rfiId(), () -> forRfi(e.rfiId(), EmailTemplates::returned, this::creatorEmail));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(RfiPublished e) {
+        dispatch("RfiPublished", e.rfiId(), () -> forRfi(e.rfiId(), EmailTemplates::published,
+                rfi -> vendorEmails("v.status = 'QUALIFIED'", null)));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(RfiClosed e) {
+        dispatch("RfiClosed", e.rfiId(), () -> forRfi(e.rfiId(), EmailTemplates::closed,
+                rfi -> vendorEmails("exists (select 1 from rfi_responses r where r.vendor_id = v.id "
+                        + "and r.rfi_id = ? and r.status = 'SUBMITTED')", rfi.getId())));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(ResponseReceived e) {
+        dispatch("ResponseReceived", e.rfiId(), () -> forRfi(e.rfiId(), EmailTemplates::responseReceived, this::creatorEmail));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(VendorQualified e) {
+        dispatch("VendorQualified", e.vendorId(), () -> forVendor(e.vendorId(), EmailTemplates::vendorQualified));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(VendorRejected e) {
+        dispatch("VendorRejected", e.vendorId(), () -> forVendor(e.vendorId(), EmailTemplates::vendorRejected));
+    }
+
+    // ---- plumbing
+
+    private record Outgoing(Email email, Collection<String> recipients) {}
+
+    private interface RfiTemplate { Email render(RfiRef rfi, String baseUrl); }
+
+    private interface VendorTemplate { Email render(String legalName, String note, String baseUrl); }
+
+    private interface Recipients { Collection<String> find(Rfi rfi); }
+
+    private void dispatch(String eventType, UUID id, Supplier<Outgoing> work) {
+        try {
+            executor.execute(() -> deliver(eventType, id, work));
+        } catch (RuntimeException e) { // e.g. RejectedExecutionException when the queue is full
+            log.error("Notification {} for {} was not scheduled", eventType, id, e);
+        }
+    }
+
+    private void deliver(String eventType, UUID id, Supplier<Outgoing> work) {
+        Outgoing out;
+        try {
+            out = work.get();
+        } catch (RuntimeException e) {
+            log.error("Notification {} for {} could not be prepared", eventType, id, e);
+            return;
+        }
+        for (String to : distinct(out.recipients())) {
+            try {
+                SimpleMailMessage m = new SimpleMailMessage();
+                m.setFrom(from);
+                m.setTo(to);
+                m.setSubject(out.email().subject());
+                m.setText(out.email().body());
+                mailSender.send(m);
+            } catch (RuntimeException e) {
+                log.error("Notification {} for {} could not be sent to one recipient", eventType, id, e);
+            }
+        }
+    }
+
+    private Outgoing forRfi(UUID rfiId, RfiTemplate template, Recipients recipients) {
+        Rfi rfi = rfis.findById(rfiId).orElseThrow(() -> new IllegalStateException("RFI not found"));
+        RfiRef ref = new RfiRef(rfi.getId(), rfi.getRfiNumber(), rfi.getTitle(), rfi.getLastReturnComment());
+        return new Outgoing(template.render(ref, baseUrl), recipients.find(rfi));
+    }
+
+    private Outgoing forVendor(UUID vendorId, VendorTemplate template) {
+        Vendor v = vendors.findById(vendorId).orElseThrow(() -> new IllegalStateException("Vendor not found"));
+        List<String> to = users.findById(v.getUserId()).map(UserAccount::getEmail).map(List::of).orElse(List.of());
+        return new Outgoing(template.render(v.getLegalName(), v.getDecisionNote(), baseUrl), to);
+    }
+
+    private Collection<String> legalEmails(Rfi rfi) { return keycloak.findEmailsByRole(LEGAL_ROLE); }
+
+    private Collection<String> creatorEmail(Rfi rfi) {
+        return users.findById(rfi.getCreatedBy()).map(UserAccount::getEmail).map(List::of).orElse(List.of());
+    }
+
+    private List<String> vendorEmails(String where, UUID rfiId) {
+        String sql = "select u.email from vendors v join users u on u.id = v.user_id where " + where;
+        return rfiId == null ? jdbc.queryForList(sql, String.class) : jdbc.queryForList(sql, String.class, rfiId);
+    }
+
+    /** Trimmed, non-blank, case-insensitively de-duplicated (first spelling wins). */
+    private static Collection<String> distinct(Collection<String> emails) {
+        Map<String, String> unique = new LinkedHashMap<>();
+        for (String e : emails) {
+            if (e != null && !e.isBlank()) {
+                unique.putIfAbsent(e.strip().toLowerCase(Locale.ROOT), e.strip());
+            }
+        }
+        return unique.values();
+    }
+}
