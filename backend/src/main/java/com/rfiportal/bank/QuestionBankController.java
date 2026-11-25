@@ -31,7 +31,7 @@ public class QuestionBankController {
     public record QuestionResponse(
             UUID id, String category, List<String> tags, String questionJson, boolean active, UUID createdBy) {
 
-        static QuestionResponse from(QuestionBankItem i) {
+        public static QuestionResponse from(QuestionBankItem i) {
             return new QuestionResponse(
                     i.getId(), i.getCategory(), List.copyOf(i.getTags()), i.getQuestionJson(), i.isActive(), i.getCreatedBy());
         }

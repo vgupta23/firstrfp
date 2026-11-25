@@ -56,6 +56,9 @@ public class Rfi {
         this.closeAt = closeAt;
     }
 
+    void replaceSurvey(String surveyJson) { this.surveyJson = surveyJson; }
+    void changeStatus(RfiStatus status) { this.status = status; }
+
     public UUID getId() { return id; }
     public String getRfiNumber() { return rfiNumber; }
     public String getTitle() { return title; }

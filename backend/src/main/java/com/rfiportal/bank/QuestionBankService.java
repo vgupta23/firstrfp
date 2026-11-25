@@ -48,6 +48,11 @@ public class QuestionBankService {
         find(id).deactivate();
     }
 
+    @Transactional(readOnly = true)
+    public QuestionBankItem findActive(UUID id) {
+        return find(id);
+    }
+
     private QuestionBankItem find(UUID id) {
         return repository.findById(id)
                 .filter(QuestionBankItem::isActive)
