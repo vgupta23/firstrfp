@@ -173,4 +173,15 @@ class QuestionBankTest extends AbstractIntegrationTest {
         mvc.perform(delete("/api/bank/" + UUID.randomUUID()).with(as("sub-bank-legal", "legal_role")))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void questionJson_over64KB_400_butJustUnderIsAccepted() throws Exception {
+        String pad = "x".repeat(70_000);
+        mvc.perform(post("/api/bank").with(as("sub-bank-sme", "sme_role")).contentType(MediaType.APPLICATION_JSON)
+                        .content(body("c", List.of(), q("big", pad))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/bank").with(as("sub-bank-sme", "sme_role")).contentType(MediaType.APPLICATION_JSON)
+                        .content(body("c", List.of(), q("ok", "x".repeat(60_000)))))
+                .andExpect(status().isCreated());
+    }
 }

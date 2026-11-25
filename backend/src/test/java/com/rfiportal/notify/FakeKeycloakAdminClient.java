@@ -23,11 +23,14 @@ public class FakeKeycloakAdminClient implements KeycloakAdminClient {
     private volatile Runnable beforeLookup = () -> {};
 
     private final Map<String, KeycloakUserSummary> users = new ConcurrentHashMap<>();
+    private final List<String> loggedOut = new CopyOnWriteArrayList<>();
     private final List<String> emailsSentTo = new CopyOnWriteArrayList<>();
 
     public void reset() {
         users.clear();
         emailsSentTo.clear();
+        loggedOut.clear();
+        failLogout = false;
         legalEmails.clear();
         failLookups = false;
         beforeLookup = () -> {};
@@ -87,7 +90,7 @@ public class FakeKeycloakAdminClient implements KeycloakAdminClient {
     public List<KeycloakUserSummary> listInternalUsers(int first, int max) {
         List<KeycloakUserSummary> all = new ArrayList<>(users.values().stream()
                 .filter(u -> !u.roles().contains("vendor_role") && !u.roles().isEmpty())
-                .sorted(Comparator.comparing(KeycloakUserSummary::id)).toList());
+                .sorted(Comparator.comparing((KeycloakUserSummary u) -> u.email().toLowerCase(java.util.Locale.ROOT)).thenComparing(KeycloakUserSummary::id)).toList());
         return all.stream().skip(first).limit(max).toList();
     }
 
@@ -108,4 +111,16 @@ public class FakeKeycloakAdminClient implements KeycloakAdminClient {
         KeycloakUserSummary u = users.get(id);
         users.put(id, new KeycloakUserSummary(id, u.email(), u.firstName(), u.lastName(), enabled, u.roles()));
     }
+
+    public List<String> loggedOut() { return List.copyOf(loggedOut); }
+
+    @Override
+    public void logoutUser(String id) {
+        if (failLogout) throw new IllegalStateException("logout down (test)");
+        loggedOut.add(id);
+    }
+
+    private volatile boolean failLogout;
+
+    public void setFailLogout(boolean f) { failLogout = f; }
 }

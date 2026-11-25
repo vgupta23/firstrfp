@@ -94,9 +94,24 @@ class KeycloakAdminClientIT {
             assertThat(client.findUserById(id).orElseThrow().roles()).containsExactly("legal_role");
 
             client.setUserEnabled(id, false);
-            assertThat(client.findUserById(id).orElseThrow().enabled()).isFalse();
+            var disabled = client.findUserById(id).orElseThrow();
+            assertThat(disabled.enabled()).isFalse();
+            assertThat(disabled.email()).isEqualTo(email);
+            assertThat(disabled.firstName()).isEqualTo("It");
+            assertThat(disabled.lastName()).isEqualTo("Internal");
             client.setUserEnabled(id, true);
-            assertThat(client.findUserById(id).orElseThrow().enabled()).isTrue();
+            var enabled = client.findUserById(id).orElseThrow();
+            assertThat(enabled.enabled()).isTrue();
+            assertThat(enabled.email()).isEqualTo(email);
+            assertThat(enabled.firstName()).isEqualTo("It");
+            assertThat(enabled.lastName()).isEqualTo("Internal");
+
+            client.logoutUser(id); // no sessions: must still succeed (204)
+
+            assertThatThrownBy(() -> client.createInternalUser(vendorEmail, "It", "Clash", "sme_role"))
+                    .isInstanceOf(KeycloakUserExistsException.class);
+            assertThat(client.findUserById(vendorId).orElseThrow().roles()).containsExactly("vendor_role");
+            assertThat(client.findUserById(vendorId).orElseThrow().lastName()).isEqualTo("Vendor");
 
             assertThat(client.findUserById(vendorId).orElseThrow().roles()).containsExactly("vendor_role");
             assertThat(client.findUserById(UUID.randomUUID().toString())).isEmpty();

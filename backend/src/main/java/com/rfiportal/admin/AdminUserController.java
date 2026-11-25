@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Set;
@@ -38,6 +39,8 @@ public class AdminUserController {
 
     public record EnabledRequest(@NotNull Boolean enabled) {}
 
+    static final String UUID_RE = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+
     private final AdminUserService service;
 
     public AdminUserController(AdminUserService service) {
@@ -52,18 +55,18 @@ public class AdminUserController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public KeycloakUserSummary create(CurrentUser me, @Valid @RequestBody CreateUserRequest req) {
-        return service.create(me, req.email(), req.firstName(), req.lastName(), req.role());
+    public KeycloakUserSummary create(CurrentUser me, @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateUserRequest req) {
+        return service.create(me, jwt.getSubject(), req.email(), req.firstName(), req.lastName(), req.role());
     }
 
     @PutMapping("/{id}/roles")
-    public KeycloakUserSummary setRoles(CurrentUser me, @AuthenticationPrincipal Jwt jwt, @PathVariable String id,
+    public KeycloakUserSummary setRoles(CurrentUser me, @AuthenticationPrincipal Jwt jwt, @PathVariable @Pattern(regexp = UUID_RE) String id,
             @Valid @RequestBody RolesRequest req) {
         return service.setRoles(me, jwt.getSubject(), id, req.roles());
     }
 
     @PutMapping("/{id}/enabled")
-    public KeycloakUserSummary setEnabled(CurrentUser me, @AuthenticationPrincipal Jwt jwt, @PathVariable String id,
+    public KeycloakUserSummary setEnabled(CurrentUser me, @AuthenticationPrincipal Jwt jwt, @PathVariable @Pattern(regexp = UUID_RE) String id,
             @Valid @RequestBody EnabledRequest req) {
         return service.setEnabled(me, jwt.getSubject(), id, req.enabled());
     }

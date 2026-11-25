@@ -12,6 +12,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -28,9 +30,57 @@ public class AdminUserService {
     private final KeycloakAdminClient keycloak;
     private final AuditService audit;
 
-    public AdminUserService(KeycloakAdminClient keycloak, AuditService audit) {
+    /** Constant key of the Postgres advisory lock that serialises admin mutations across instances. */
+    private static final long ADMIN_MUTATION_LOCK = 7_154_001L;
+    private static final String LAST_ADMIN = "At least one enabled administrator must remain";
+
+    private final JdbcTemplate jdbc;
+
+    public AdminUserService(KeycloakAdminClient keycloak, AuditService audit, JdbcTemplate jdbc) {
         this.keycloak = keycloak;
         this.audit = audit;
+        this.jdbc = jdbc;
+    }
+
+    /** Takes a transaction-scoped Postgres advisory lock: check-and-write of admin mutations runs one at a time. */
+    private void lockAdminMutations() {
+        jdbc.queryForList("select pg_advisory_xact_lock(?)", ADMIN_MUTATION_LOCK);
+    }
+
+    /** A demoted or disabled admin's access token stays valid for minutes, so the caller's live state is checked. */
+    private void requireLiveAdmin(String adminSub) {
+        KeycloakUserSummary caller;
+        try {
+            caller = keycloak.findUserById(adminSub).orElse(null);
+        } catch (RuntimeException e) {
+            log.error("Keycloak findUserById failed for caller {}", adminSub, e);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The identity provider is unavailable");
+        }
+        if (caller == null || !caller.enabled() || !caller.roles().contains("admin_role")) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your administrator access has been revoked");
+        }
+    }
+
+    private void requireOtherEnabledAdmin(String excludedId) {
+        boolean other;
+        try {
+            other = keycloak.listInternalUsers(0, Integer.MAX_VALUE).stream()
+                    .anyMatch(u -> !u.id().equals(excludedId) && u.enabled() && u.roles().contains("admin_role"));
+        } catch (RuntimeException e) {
+            log.error("Keycloak listInternalUsers failed", e);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The identity provider is unavailable");
+        }
+        if (!other) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, LAST_ADMIN);
+        }
+    }
+
+    private void endSessions(String id) {
+        try {
+            keycloak.logoutUser(id);
+        } catch (RuntimeException e) {
+            log.warn("Could not end Keycloak sessions of {}", id, e);
+        }
     }
 
     public List<KeycloakUserSummary> list(int first, int max) {
@@ -40,8 +90,11 @@ public class AdminUserService {
         return keycloak.listInternalUsers(first, max);
     }
 
-    public KeycloakUserSummary create(CurrentUser admin, String email, String firstName, String lastName, String role) {
+    @Transactional
+    public KeycloakUserSummary create(CurrentUser admin, String adminSub, String email, String firstName, String lastName, String role) {
         requireRoles(Set.of(role));
+        lockAdminMutations();
+        requireLiveAdmin(adminSub);
         String id;
         try {
             id = keycloak.createInternalUser(email.strip(), firstName.strip(), lastName.strip(), role);
@@ -70,9 +123,16 @@ public class AdminUserService {
         return new KeycloakUserSummary(id, email.strip(), firstName.strip(), lastName.strip(), true, Set.of(role));
     }
 
+    @Transactional
     public KeycloakUserSummary setRoles(CurrentUser admin, String adminSub, String id, Set<String> roles) {
         requireRoles(roles);
+        lockAdminMutations();
+        requireLiveAdmin(adminSub);
         KeycloakUserSummary user = requireInternal(id);
+        boolean removesAdmin = user.roles().contains("admin_role") && !roles.contains("admin_role");
+        if (removesAdmin && user.enabled()) {
+            requireOtherEnabledAdmin(id);
+        }
         if (id.equals(adminSub) && !roles.contains("admin_role")) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You cannot remove your own admin role");
         }
@@ -86,12 +146,21 @@ public class AdminUserService {
         detail.put("from", new TreeSet<>(user.roles()));
         detail.put("to", new TreeSet<>(roles));
         audit.record("USER", entityId(id), "USER_ROLES_CHANGED", admin.userId(), detail);
+        if (!roles.containsAll(user.roles())) {
+            endSessions(id);
+        }
         return new KeycloakUserSummary(id, user.email(), user.firstName(), user.lastName(), user.enabled(),
                 new TreeSet<>(roles));
     }
 
+    @Transactional
     public KeycloakUserSummary setEnabled(CurrentUser admin, String adminSub, String id, boolean enabled) {
+        lockAdminMutations();
+        requireLiveAdmin(adminSub);
         KeycloakUserSummary user = requireInternal(id);
+        if (!enabled && user.enabled() && user.roles().contains("admin_role")) {
+            requireOtherEnabledAdmin(id);
+        }
         if (id.equals(adminSub) && !enabled) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You cannot disable your own account");
         }
@@ -105,6 +174,9 @@ public class AdminUserService {
         detail.put("from", user.enabled());
         detail.put("to", enabled);
         audit.record("USER", entityId(id), "USER_ENABLED_CHANGED", admin.userId(), detail);
+        if (!enabled) {
+            endSessions(id);
+        }
         return new KeycloakUserSummary(id, user.email(), user.firstName(), user.lastName(), enabled, user.roles());
     }
 

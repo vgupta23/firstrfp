@@ -51,4 +51,7 @@ public interface KeycloakAdminClient {
     void setInternalRoles(String keycloakUserId, Set<String> roles);
 
     void setUserEnabled(String keycloakUserId, boolean enabled);
+
+    /** Ends all of the user's Keycloak sessions (POST users/{id}/logout). */
+    void logoutUser(String keycloakUserId);
 }

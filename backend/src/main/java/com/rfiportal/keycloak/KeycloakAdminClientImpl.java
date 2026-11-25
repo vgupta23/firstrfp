@@ -267,6 +267,15 @@ public class KeycloakAdminClientImpl implements KeycloakAdminClient {
     }
 
     @Override
+    public void logoutUser(String keycloakUserId) {
+        http.post()
+                .uri("/admin/realms/{realm}/users/{id}/logout", realm, keycloakUserId)
+                .header("Authorization", bearer())
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    @Override
     public void setUserEnabled(String keycloakUserId, boolean enabled) {
         http.put()
                 .uri("/admin/realms/{realm}/users/{id}", realm, keycloakUserId)
