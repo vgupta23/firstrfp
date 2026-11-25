@@ -5,14 +5,13 @@ import { RequireRole } from './auth/RequireRole';
 import { ADMIN, LEGAL, STAFF, VENDOR } from './auth/roles';
 import { Layout } from './layout/Layout';
 import { Home } from './pages/Home';
+import { RfiBuilder } from './pages/RfiBuilder';
+import { RfiList } from './pages/RfiList';
 import { Register } from './pages/Register';
 import { Stub } from './pages/Stub';
 
-const guarded = (roles: string[], title: string): ReactNode => (
-  <RequireRole roles={roles}>
-    <Stub title={title} />
-  </RequireRole>
-);
+const guardedEl = (roles: string[], el: ReactNode): ReactNode => <RequireRole roles={roles}>{el}</RequireRole>;
+const guarded = (roles: string[], title: string): ReactNode => guardedEl(roles, <Stub title={title} />);
 
 export function AppRoutes() {
   return (
@@ -22,8 +21,8 @@ export function AppRoutes() {
         <Route path="/auth/silent" element={null} />
         <Route element={<Layout />}>
           <Route path="/" element={<Home />} />
-          <Route path="/rfis" element={guarded(STAFF, 'RFIs')} />
-          <Route path="/rfis/:id" element={guarded(STAFF, 'RFI')} />
+          <Route path="/rfis" element={guardedEl(STAFF, <RfiList />)} />
+          <Route path="/rfis/:id" element={guardedEl(STAFF, <RfiBuilder />)} />
           <Route path="/vendors" element={guarded([LEGAL, ADMIN], 'Vendors')} />
           <Route path="/bank" element={guarded(STAFF, 'Question bank')} />
           <Route path="/admin" element={guarded([ADMIN], 'Admin')} />

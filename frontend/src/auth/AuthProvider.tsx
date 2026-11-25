@@ -7,6 +7,7 @@ import { BLOCKED_MESSAGE, clearLoginGuard, guardedLogin } from './loginGuard';
 import { createUserManager } from './oidc';
 
 interface Me {
+  userId: string;
   email: string;
   roles: string[];
 }
@@ -56,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const existing = await mgr.getUser();
     if (existing && !existing.expired) {
       const me = await api<Me>('/api/me');
-      setUser({ email: me.email, roles: me.roles });
+      setUser({ userId: me.userId, email: me.email, roles: me.roles });
       clearLoginGuard();
     }
   }, [mgr]);

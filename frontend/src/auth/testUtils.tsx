@@ -2,9 +2,13 @@ import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 import { AuthContext, type AuthState } from './AuthContext';
 
-export function authValue(roles: string[] | null, over: Partial<AuthState> = {}): AuthState {
+export function authValue(
+  roles: string[] | null,
+  over: Partial<AuthState> = {},
+  userId = 'user-1',
+): AuthState {
   return {
-    user: roles ? { email: 'u@example.com', roles } : null,
+    user: roles ? { userId, email: 'u@example.com', roles } : null,
     loading: false,
     login: vi.fn(),
     logout: vi.fn(),

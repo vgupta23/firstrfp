@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 
 export interface AuthUser {
+  userId: string;
   email: string;
   roles: string[];
 }

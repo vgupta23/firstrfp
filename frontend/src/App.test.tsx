@@ -1,15 +1,23 @@
 import { render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from './App';
 import { authValue, WithAuth } from './auth/testUtils';
 import { routerFuture } from './routerFuture';
 
+vi.mock('./api/rfis', async (orig) => ({
+  ...(await orig<typeof import('./api/rfis')>()),
+  listRfis: vi.fn(() => Promise.resolve([])),
+}));
+
 function renderAt(path: string, roles: string[]) {
   return render(
     <WithAuth value={authValue(roles)}>
-      <MemoryRouter future={routerFuture} initialEntries={[path]}>
-        <AppRoutes />
-      </MemoryRouter>
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter future={routerFuture} initialEntries={[path]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>
     </WithAuth>,
   );
 }
