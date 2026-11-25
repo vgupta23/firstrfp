@@ -81,6 +81,11 @@ class VendorRegistrationTest extends AbstractIntegrationTest {
         when(keycloak.createVendorUser(anyString(), anyString(), anyString())).thenAnswer(i -> "kc-" + UUID.randomUUID());
     }
 
+    /** A Keycloak user created long ago (older than orphan-min-age). */
+    static KeycloakUserInfo oldInfo(String id, boolean verified, Set<String> actions, Set<String> roles) {
+        return new KeycloakUserInfo(id, verified, actions, roles, java.time.Instant.now().minus(java.time.Duration.ofDays(30)));
+    }
+
     static Map<String, Object> body(String email, String taxId) {
         Map<String, Object> addr = Map.of("line1", "1 Main St", "city", "Austin", "state", "TX",
                 "postalCode", "78701", "country", "US");
@@ -145,7 +150,7 @@ class VendorRegistrationTest extends AbstractIntegrationTest {
 
         // exists in Keycloak, fully activated, no local rows: nothing is created, deleted or sent
         when(keycloak.findUserByEmail("kc.only@acme.example.com"))
-                .thenReturn(Optional.of(new KeycloakUserInfo("kc-existing", true, Set.of(), Set.of("vendor_role"))));
+                .thenReturn(Optional.of(oldInfo("kc-existing", true, Set.of(), Set.of("vendor_role"))));
         MvcResult third = submit(body("kc.only@acme.example.com", "55-5555555"));
         assertThat(third.getResponse().getStatus()).isEqualTo(202);
         assertThat(third.getResponse().getContentAsString()).isEqualTo(first);
@@ -313,7 +318,7 @@ class VendorRegistrationTest extends AbstractIntegrationTest {
         when(keycloak.createVendorUser(anyString(), anyString(), anyString())).thenReturn("kc-1");
         String first = submit(body("jane@acme.example.com", "12-3456789")).getResponse().getContentAsString();
         when(keycloak.findUserByEmail("jane@acme.example.com")).thenReturn(Optional.of(
-                new KeycloakUserInfo("kc-1", false, Set.of("UPDATE_PASSWORD", "VERIFY_EMAIL"), Set.of("vendor_role"))));
+                oldInfo("kc-1", false, Set.of("UPDATE_PASSWORD", "VERIFY_EMAIL"), Set.of("vendor_role"))));
         MvcResult again = submit(body("jane@acme.example.com", "99-9999999"));
         assertThat(again.getResponse().getStatus()).isEqualTo(202);
         assertThat(again.getResponse().getContentAsString()).isEqualTo(first);
@@ -327,7 +332,7 @@ class VendorRegistrationTest extends AbstractIntegrationTest {
         when(keycloak.createVendorUser(anyString(), anyString(), anyString())).thenReturn("kc-1");
         submit(body("jane@acme.example.com", "12-3456789"));
         when(keycloak.findUserByEmail("jane@acme.example.com"))
-                .thenReturn(Optional.of(new KeycloakUserInfo("kc-1", true, Set.of(), Set.of("vendor_role"))));
+                .thenReturn(Optional.of(oldInfo("kc-1", true, Set.of(), Set.of("vendor_role"))));
         assertThat(submit(body("jane@acme.example.com", "99-9999999")).getResponse().getStatus()).isEqualTo(202);
         verify(keycloak, times(1)).sendSetPasswordEmail(anyString());
     }
@@ -335,7 +340,7 @@ class VendorRegistrationTest extends AbstractIntegrationTest {
     @Test
     void orphanedNeverActivatedKeycloakVendor_isDeleted_andRegistrationProceeds() throws Exception {
         when(keycloak.findUserByEmail("jane@acme.example.com")).thenReturn(Optional.of(
-                new KeycloakUserInfo("kc-orphan", false, Set.of("VERIFY_EMAIL", "UPDATE_PASSWORD"), Set.of("vendor_role"))));
+                oldInfo("kc-orphan", false, Set.of("VERIFY_EMAIL", "UPDATE_PASSWORD"), Set.of("vendor_role"))));
         when(keycloak.createVendorUser(anyString(), anyString(), anyString())).thenReturn("kc-new");
         assertThat(submit(body("jane@acme.example.com", "12-3456789")).getResponse().getStatus()).isEqualTo(202);
         verify(keycloak).deleteUser("kc-orphan");
@@ -344,9 +349,33 @@ class VendorRegistrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void youngOrphan_isNotDeleted() throws Exception {
+        when(keycloak.findUserByEmail("jane@acme.example.com")).thenReturn(Optional.of(new KeycloakUserInfo(
+                "kc-young", false, Set.of("VERIFY_EMAIL", "UPDATE_PASSWORD"), Set.of("vendor_role"),
+                java.time.Instant.now().minus(java.time.Duration.ofHours(2)))));
+        assertThat(submit(body("jane@acme.example.com", "12-3456789")).getResponse().getStatus()).isEqualTo(202);
+        verify(keycloak, never()).deleteUser(anyString());
+        verify(keycloak, never()).createVendorUser(anyString(), anyString(), anyString());
+        verify(keycloak, never()).sendSetPasswordEmail(anyString());
+        assertThat(count("vendors")).isZero();
+    }
+
+    @Test
+    void orphanWithLocalUserRowByKeycloakSub_butDifferentEmail_isNotDeleted() throws Exception {
+        jdbc.update("insert into users (id, keycloak_sub, email) values (?, 'kc-changed', 'old.address@acme.example.com')",
+                UUID.randomUUID());
+        when(keycloak.findUserByEmail("jane@acme.example.com")).thenReturn(Optional.of(
+                oldInfo("kc-changed", false, Set.of("VERIFY_EMAIL"), Set.of("vendor_role"))));
+        assertThat(submit(body("jane@acme.example.com", "12-3456789")).getResponse().getStatus()).isEqualTo(202);
+        verify(keycloak, never()).deleteUser(anyString());
+        verify(keycloak, never()).createVendorUser(anyString(), anyString(), anyString());
+        assertThat(count("vendors")).isZero();
+    }
+
+    @Test
     void orphanedKeycloakUserWithOtherRoles_isNeverDeleted() throws Exception {
         when(keycloak.findUserByEmail("jane@acme.example.com")).thenReturn(Optional.of(
-                new KeycloakUserInfo("kc-sme", false, Set.of("UPDATE_PASSWORD"), Set.of("sme_role"))));
+                oldInfo("kc-sme", false, Set.of("UPDATE_PASSWORD"), Set.of("sme_role"))));
         assertThat(submit(body("jane@acme.example.com", "12-3456789")).getResponse().getStatus()).isEqualTo(202);
         verify(keycloak, never()).deleteUser(anyString());
         verify(keycloak, never()).createVendorUser(anyString(), anyString(), anyString());

@@ -40,6 +40,9 @@ rfi:
       max-requests: 5
       window: 1h
     async: true
+    # a never-activated Keycloak vendor without local rows is only replaced once older than this (> link lifespan of 24h)
+    orphan-min-age: 24h
+    resend-min-age: 1m
     pool-size: 2
     queue-capacity: 50
 

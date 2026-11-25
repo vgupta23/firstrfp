@@ -5,10 +5,13 @@ import com.rfiportal.keycloak.KeycloakUserExistsException;
 import com.rfiportal.keycloak.KeycloakUserInfo;
 import com.rfiportal.user.UserRepository;
 import jakarta.annotation.PreDestroy;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,12 +38,26 @@ public class VendorRegistrationService {
     private final VendorRegistrationPersister persister;
     private final Executor executor;
     private final ThreadPoolTaskExecutor pool;
+    private final Clock clock;
+    private final Duration orphanMinAge;
+    private final Duration resendMinAge;
+    /** Striped per-email locks: two submissions of the same email never interleave within this JVM. */
+    private final ReentrantLock[] emailLocks = new ReentrantLock[64];
 
     public VendorRegistrationService(KeycloakAdminClient keycloak, UserRepository users, VendorRepository vendors,
             TaxIdConverter taxIds, VendorRegistrationPersister persister,
             @Value("${rfi.registration.async:true}") boolean async,
             @Value("${rfi.registration.pool-size:2}") int poolSize,
-            @Value("${rfi.registration.queue-capacity:50}") int queueCapacity) {
+            @Value("${rfi.registration.queue-capacity:50}") int queueCapacity,
+            Clock clock,
+            @Value("${rfi.registration.orphan-min-age:24h}") Duration orphanMinAge,
+            @Value("${rfi.registration.resend-min-age:1m}") Duration resendMinAge) {
+        this.clock = clock;
+        this.orphanMinAge = orphanMinAge;
+        this.resendMinAge = resendMinAge;
+        for (int i = 0; i < emailLocks.length; i++) {
+            emailLocks[i] = new ReentrantLock();
+        }
         this.keycloak = keycloak;
         this.users = users;
         this.vendors = vendors;
@@ -52,6 +69,8 @@ public class VendorRegistrationService {
             pool.setCorePoolSize(poolSize);
             pool.setMaxPoolSize(poolSize);
             pool.setQueueCapacity(queueCapacity);
+            pool.setWaitForTasksToCompleteOnShutdown(true);
+            pool.setAwaitTerminationSeconds(30);
             pool.initialize();
             executor = pool;
         } else {
@@ -84,6 +103,16 @@ public class VendorRegistrationService {
 
     void process(VendorRegistrationRequest req) {
         String email = req.competentAuthority().email().trim().toLowerCase(Locale.ROOT);
+        ReentrantLock lock = emailLocks[Math.floorMod(email.hashCode(), emailLocks.length)];
+        lock.lock();
+        try {
+            processLocked(req, email);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void processLocked(VendorRegistrationRequest req, String email) {
         if (vendors.existsByTaxIdHash(taxIds.hash(req.taxId()))) {
             log.info("Vendor registration ignored: duplicate tax id");
             return;
@@ -91,12 +120,18 @@ public class VendorRegistrationService {
         Optional<KeycloakUserInfo> existing = keycloak.findUserByEmail(email);
         if (users.existsByEmailIgnoreCase(email)) {
             // already registered: if the account was never activated, help the mailbox owner by re-sending the link
-            existing.filter(KeycloakUserInfo::hasPendingActions).ifPresent(u -> resendQuietly(u.id()));
+            // (not for brand-new accounts: a double submit must not send a second email)
+            existing.filter(KeycloakUserInfo::hasPendingActions)
+                    .filter(u -> isOlderThan(u, resendMinAge))
+                    .ifPresent(u -> resendQuietly(u.id()));
             return;
         }
         if (existing.isPresent()) {
             KeycloakUserInfo orphan = existing.get();
-            if (!(orphan.hasPendingActions() && orphan.isVendorOnly())) {
+            boolean deletable = orphan.hasPendingActions() && orphan.isVendorOnly()
+                    && !users.existsByKeycloakSub(orphan.id())
+                    && isOlderThan(orphan, orphanMinAge);
+            if (!deletable) {
                 log.info("Vendor registration ignored: email already has a Keycloak account");
                 return;
             }
@@ -123,6 +158,10 @@ public class VendorRegistrationService {
             throw e;
         }
         resendQuietly(kcId);
+    }
+
+    private boolean isOlderThan(KeycloakUserInfo u, Duration age) {
+        return !u.createdAt().plus(age).isAfter(clock.instant());
     }
 
     private boolean isDuplicate(String email, String taxId) {

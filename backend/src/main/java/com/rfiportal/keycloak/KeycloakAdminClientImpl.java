@@ -160,7 +160,9 @@ public class KeycloakAdminClientImpl implements KeycloakAdminClient {
                 }
             });
         }
-        return Optional.of(new KeycloakUserInfo(id, u.path("emailVerified").asBoolean(false), actions, roles));
+        long created = u.path("createdTimestamp").asLong(0);
+        Instant createdAt = created > 0 ? Instant.ofEpochMilli(created) : Instant.now();
+        return Optional.of(new KeycloakUserInfo(id, u.path("emailVerified").asBoolean(false), actions, roles, createdAt));
     }
 
     @Override

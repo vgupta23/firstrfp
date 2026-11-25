@@ -45,6 +45,7 @@ class KeycloakAdminClientIT {
             assertThat(info.roles()).containsExactly("vendor_role");
             assertThat(info.requiredActions()).containsExactlyInAnyOrder("VERIFY_EMAIL", "UPDATE_PASSWORD");
             assertThat(info.emailVerified()).isFalse();
+            assertThat(info.createdAt()).isBetween(java.time.Instant.now().minusSeconds(120), java.time.Instant.now().plusSeconds(5));
 
             assertThatThrownBy(() -> client.createVendorUser(email, "It", "Again"))
                     .isInstanceOf(KeycloakUserExistsException.class);
