@@ -45,7 +45,7 @@ public class RecordingMailSender implements JavaMailSender {
         }
         for (String to : message.getTo()) {
             if (failingRecipients.contains(to)) {
-                throw new MailSendException("recipient rejected (test)");
+                throw new MailSendException("recipient rejected: " + to);
             }
         }
         sent.add(message);

@@ -66,7 +66,7 @@ public final class EmailTemplates {
     }
 
     private static Email rfiMail(RfiRef rfi, String action, String hint, String link, String extra) {
-        String subject = PREFIX + rfi.number() + " " + action + ": " + headerSafe(rfi.title());
+        String subject = PREFIX + headerSafe(rfi.number()) + " " + action + ": " + headerSafe(rfi.title());
         StringBuilder b = new StringBuilder();
         b.append("RFI ").append(rfi.number()).append(" - ").append(rfi.title()).append("\n\n");
         b.append("This RFI was ").append(action).append(".\n");
@@ -78,7 +78,7 @@ public final class EmailTemplates {
     }
 
     private static Email vendorMail(String legalName, String outcome, String hint, String note, String baseUrl) {
-        String subject = PREFIX + "Your vendor registration was " + outcome;
+        String subject = PREFIX + "Your vendor registration was " + headerSafe(outcome);
         StringBuilder b = new StringBuilder();
         b.append("Vendor registration: ").append(legalName).append("\n\n");
         b.append("Your registration was ").append(outcome).append(".\n");

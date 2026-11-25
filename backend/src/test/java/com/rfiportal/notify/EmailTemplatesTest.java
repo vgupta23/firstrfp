@@ -64,4 +64,10 @@ class EmailTemplatesTest {
         assertThat(EmailTemplates.vendorRejected("Acme GmbH", null, BASE).body()).doesNotContain("Note:");
         assertThat(EmailTemplates.vendorQualified("Acme GmbH", "  ", BASE).body()).doesNotContain("Note:");
     }
+
+    @Test
+    void subject_stripsCrLf_fromNumber() {
+        Email e = EmailTemplates.submitted(new RfiRef(id, "RFI-1\r\nBcc: x@example.com", "T", null), BASE);
+        assertThat(e.subject()).doesNotContain("\r").doesNotContain("\n");
+    }
 }

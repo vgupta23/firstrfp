@@ -196,6 +196,34 @@ class NotificationTest extends WorkflowTestSupport {
         submitted();
         assertThat(mail.recipients()).containsExactlyInAnyOrder("a@example.com", "c@example.com");
         assertThat(errors()).hasSize(1);
+        // the stub's exception message embeds the address: it must reach neither message nor throwable
+        assertThat(errors().get(0).getFormattedMessage()).doesNotContain("bad@example.com").contains("RfiSubmitted")
+                .contains("MailSendException");
+        assertThat(errors().get(0).getThrowableProxy()).isNull();
+    }
+
+    @Test
+    void invalidRecipientAddress_isSkipped_othersStillSent() throws Exception {
+        keycloak.setLegalEmails(List.of("not an address", "ok@example.com"));
+        submitted();
+        assertThat(mail.recipients()).containsExactly("ok@example.com");
+        assertThat(errors()).hasSize(1);
+        assertThat(errors().get(0).getFormattedMessage()).doesNotContain("not an address");
+    }
+
+    @Test
+    void prevet_emailsVendorQualifiedOnce_andNothingWhenAlreadyQualified() throws Exception {
+        TestVendor v = newVendor("sub-n-prevet-" + UUID.randomUUID(), "REGISTERED");
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/vendors/" + v.vendorId() + "/prevet").with(legal()))
+                .andExpect(status().isOk());
+        assertThat(mail.recipients()).containsExactly(email(v));
+        assertThat(mail.sent().get(0).getSubject()).contains("qualified");
+        mail.reset();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/vendors/" + v.vendorId() + "/prevet").with(legal()))
+                .andExpect(status().isOk());
+        assertThat(mail.sent()).isEmpty();
     }
 
     @Test

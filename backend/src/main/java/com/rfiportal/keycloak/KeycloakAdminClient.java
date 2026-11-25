@@ -24,6 +24,9 @@ public interface KeycloakAdminClient {
 
     void deleteUser(String keycloakUserId);
 
-    /** Emails of all enabled users holding the given realm role (roles live only in Keycloak); blanks are skipped. */
+    /**
+     * Emails of all enabled users holding the given realm role (roles live only in Keycloak); blanks are skipped.
+     * Note: the Keycloak endpoint returns only users the role is directly assigned to (not via groups or composites).
+     */
     List<String> findEmailsByRole(String role);
 }

@@ -18,6 +18,8 @@ import com.rfiportal.user.UserRepository;
 import com.rfiportal.vendor.Vendor;
 import com.rfiportal.vendor.VendorRepository;
 import jakarta.annotation.PreDestroy;
+import jakarta.mail.internet.AddressException;
+import jakarta.mail.internet.InternetAddress;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -159,7 +161,7 @@ public class NotificationService {
         try {
             executor.execute(() -> deliver(eventType, id, work));
         } catch (RuntimeException e) { // e.g. RejectedExecutionException when the queue is full
-            log.error("Notification {} for {} was not scheduled", eventType, id, e);
+            log.error("Notification {} for {} was not scheduled ({})", eventType, id, e.getClass().getSimpleName());
         }
     }
 
@@ -168,11 +170,18 @@ public class NotificationService {
         try {
             out = work.get();
         } catch (RuntimeException e) {
-            log.error("Notification {} for {} could not be prepared", eventType, id, e);
+            log.error("Notification {} for {} could not be prepared ({})", eventType, id, e.getClass().getSimpleName());
             return;
         }
         for (String to : distinct(out.recipients())) {
             try {
+                try {
+                    new InternetAddress(to, true).validate();
+                } catch (AddressException invalid) {
+                    log.error("Notification {} for {} skipped an invalid recipient address ({})", eventType, id,
+                            invalid.getClass().getSimpleName());
+                    continue;
+                }
                 SimpleMailMessage m = new SimpleMailMessage();
                 m.setFrom(from);
                 m.setTo(to);
@@ -180,7 +189,8 @@ public class NotificationService {
                 m.setText(out.email().body());
                 mailSender.send(m);
             } catch (RuntimeException e) {
-                log.error("Notification {} for {} could not be sent to one recipient", eventType, id, e);
+                log.error("Notification {} for {} could not be sent to one recipient ({})", eventType, id,
+                        e.getClass().getSimpleName());
             }
         }
     }
