@@ -47,7 +47,7 @@ async function errorMessage(res: Response): Promise<{ message: string; curated: 
   return { message: res.statusText || `HTTP ${res.status}`, curated: false };
 }
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request(path: string, init: RequestInit): Promise<Response> {
   if (!/^\/(?![/\\])/.test(path)) throw new ApiError(400, 'Invalid API path');
   const s = session;
   if (!s) throw new Error('API client is not configured');
@@ -78,7 +78,17 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     const m = await errorMessage(res);
     throw new ApiError(res.status, m.message, m.curated);
   }
+  return res;
+}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await request(path, init);
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
+}
+
+/** Authenticated download: the bearer token goes in the header, never in the URL. */
+export async function apiBlob(path: string, init: RequestInit = {}): Promise<Blob> {
+  return (await request(path, init)).blob();
 }
