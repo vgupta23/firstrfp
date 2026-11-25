@@ -1,0 +1,24 @@
+import { createContext, useContext } from 'react';
+
+export interface AuthUser {
+  email: string;
+  roles: string[];
+}
+
+export interface AuthState {
+  user: AuthUser | null;
+  loading: boolean;
+  /** Set when the session could not be established (e.g. /api/me failed); prevents login loops. */
+  error?: string | null;
+  login(): void;
+  logout(): void;
+  token(): Promise<string>;
+}
+
+export const AuthContext = createContext<AuthState | null>(null);
+
+export function useAuth(): AuthState {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>');
+  return ctx;
+}

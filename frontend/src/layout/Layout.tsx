@@ -1,0 +1,52 @@
+import { NavLink, Outlet } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext';
+import { ADMIN, LEGAL, SME, VENDOR } from '../auth/roles';
+
+interface NavItem {
+  to: string;
+  label: string;
+  roles: string[];
+  end?: boolean;
+}
+
+const NAV: NavItem[] = [
+  { to: '/rfis', label: 'RFIs', roles: [SME, LEGAL, ADMIN] },
+  { to: '/vendors', label: 'Vendors', roles: [SME, LEGAL, ADMIN] },
+  { to: '/bank', label: 'Question bank', roles: [SME, LEGAL, ADMIN] },
+  { to: '/admin', label: 'Admin', roles: [ADMIN] },
+  { to: '/vendor', label: 'Dashboard', roles: [VENDOR], end: true },
+  { to: '/vendor/rfis', label: 'My RFIs', roles: [VENDOR] },
+  { to: '/vendor/profile', label: 'Profile', roles: [VENDOR] },
+];
+
+export function Layout() {
+  const { user, logout } = useAuth();
+  const items = NAV.filter((n) => user?.roles.some((r) => n.roles.includes(r)));
+  return (
+    <div className="layout">
+      <header className="topbar">
+        <span className="app-name">RFI Portal</span>
+        <span className="topbar-user">
+          {user && <span>{user.email}</span>}
+          <button type="button" onClick={logout}>
+            Log out
+          </button>
+        </span>
+      </header>
+      <nav className="sidenav" aria-label="Main">
+        <ul>
+          {items.map((n) => (
+            <li key={n.to}>
+              <NavLink to={n.to} end={n.end}>
+                {n.label}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <main className="content">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
