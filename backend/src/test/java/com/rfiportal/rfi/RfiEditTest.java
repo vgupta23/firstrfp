@@ -86,6 +86,14 @@ class RfiEditTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void surveyWithTrailingGarbageOrDuplicateKeys_400() throws Exception {
+        UUID id = newRfi();
+        for (String bad : List.of(survey("a1") + " garbage", "{} {}", "{\"pages\":[],\"pages\":[]}")) {
+            putSurvey(id, sme(), bad).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
     void smeEditsOwnDraft_ok() throws Exception {
         UUID id = newRfi();
         putSurvey(id, sme(), survey("a1")).andExpect(status().isOk());

@@ -75,15 +75,20 @@ class ResponseTest extends WorkflowTestSupport {
     void responseIsBoundToApprovedVersion() throws Exception {
         UUID rfi = publishedRfi();
         UUID versionId = jdbc.queryForObject("select id from rfi_versions where rfi_id = ?", UUID.class, rfi);
-        TestVendor v = qualified();
-        JsonNode r = body(save(rfi, v.caller(), ANSWERS).andExpect(status().isOk()));
-        assertThat(r.get("versionId").asText()).isEqualTo(versionId.toString());
-        // a later (hypothetical) newer version must not move an existing response
+        // a newer version exists before the first save: the first save must bind to the latest
+        UUID newer = UUID.randomUUID();
         jdbc.update("insert into rfi_versions (id, rfi_id, version_no, survey_json, approved_by, approved_at) "
                         + "select ?, rfi_id, version_no + 1, survey_json, approved_by, now() from rfi_versions where id = ?",
-                UUID.randomUUID(), versionId);
+                newer, versionId);
+        TestVendor v = qualified();
+        JsonNode r = body(save(rfi, v.caller(), ANSWERS).andExpect(status().isOk()));
+        assertThat(r.get("versionId").asText()).isEqualTo(newer.toString());
+        // a still-later version must not move an existing response
+        jdbc.update("insert into rfi_versions (id, rfi_id, version_no, survey_json, approved_by, approved_at) "
+                        + "select ?, rfi_id, version_no + 1, survey_json, approved_by, now() from rfi_versions where id = ?",
+                UUID.randomUUID(), newer);
         JsonNode again = body(save(rfi, v.caller(), "{\"q1\":\"x\"}").andExpect(status().isOk()));
-        assertThat(again.get("versionId").asText()).isEqualTo(versionId.toString());
+        assertThat(again.get("versionId").asText()).isEqualTo(newer.toString());
     }
 
     @Test
@@ -205,7 +210,8 @@ class ResponseTest extends WorkflowTestSupport {
     void invalidAnswers_400() throws Exception {
         UUID rfi = publishedRfi();
         TestVendor v = qualified();
-        for (String bad : List.of("not json", "[1,2]", "\"str\"", "42", "null", "{\"a\":", "")) {
+        for (String bad : List.of("not json", "[1,2]", "\"str\"", "42", "null", "{\"a\":", "", "{\"a\":1} garbage", "{} {}", "{\"a\":1,\"a\":2}",
+                "[".repeat(1100) + "]".repeat(1100), "{\"a\":" .repeat(1100) + "1" + "}".repeat(1100))) {
             save(rfi, v.caller(), bad).andExpect(status().isBadRequest());
         }
         mvc.perform(put("/api/vendor/rfis/" + rfi + "/response").with(v.caller())

@@ -61,12 +61,7 @@ public class QuestionBankService {
 
     /** Validates the SurveyJS question JSON and returns a display title (title text, else name). */
     private String validatedTitle(String questionJson) {
-        JsonNode node;
-        try {
-            node = mapper.readTree(questionJson);
-        } catch (JsonProcessingException | RuntimeException e) {
-            throw bad("questionJson is not valid JSON");
-        }
+        JsonNode node = com.rfiportal.common.JsonInput.parse(questionJson, Integer.MAX_VALUE, "questionJson");
         if (node == null || !node.isObject() || !isText(node.get("name")) || !isText(node.get("type"))) {
             throw bad("questionJson must be a JSON object with non-empty name and type");
         }

@@ -1,9 +1,7 @@
 package com.rfiportal.response;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rfiportal.audit.AuditService;
+import com.rfiportal.common.JsonInput;
 import com.rfiportal.notify.DomainEvents.ResponseReceived;
 import com.rfiportal.response.ResponseDtos.OwnResponse;
 import com.rfiportal.response.ResponseDtos.ResponseSummary;
@@ -33,7 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class ResponseService {
 
-    static final int MAX_ANSWERS_CHARS = 1024 * 1024;
+    static final int MAX_ANSWERS_BYTES = 1024 * 1024;
 
     private final SubmittedResponseRepository responses;
     private final RfiRepository rfis;
@@ -41,11 +39,10 @@ public class ResponseService {
     private final VendorRepository vendors;
     private final AuditService audit;
     private final ApplicationEventPublisher events;
-    private final ObjectMapper mapper;
     private final Clock clock;
 
     public ResponseService(SubmittedResponseRepository responses, RfiRepository rfis, RfiVersionRepository versions,
-            VendorRepository vendors, AuditService audit, ApplicationEventPublisher events, ObjectMapper mapper,
+            VendorRepository vendors, AuditService audit, ApplicationEventPublisher events,
             Clock clock) {
         this.responses = responses;
         this.rfis = rfis;
@@ -53,7 +50,6 @@ public class ResponseService {
         this.vendors = vendors;
         this.audit = audit;
         this.events = events;
-        this.mapper = mapper;
         this.clock = clock;
     }
 
@@ -65,7 +61,7 @@ public class ResponseService {
     @Transactional
     public OwnResponse submitOrUpdate(CurrentUser me, UUID rfiId, String answersJson) {
         Vendor vendor = qualifiedVendorForUpdate(me);
-        validate(answersJson);
+        String normalised = normalise(answersJson);
         Rfi rfi = rfis.findForUpdate(rfiId).orElseThrow(ResponseService::rfiNotFound);
         if (rfi.getStatus() == RfiStatus.CLOSED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This RFI is closed");
@@ -76,7 +72,7 @@ public class ResponseService {
         Instant now = clock.instant();
         SubmittedResponse existing = responses.findByRfiIdAndVendorId(rfiId, vendor.getId()).orElse(null);
         if (existing != null) {
-            existing.update(answersJson, now);
+            existing.update(normalised, now);
             audit.record("RFI_RESPONSE", existing.getId(), "RESPONSE_UPDATED", me.userId(),
                     Map.of("rfiId", rfiId.toString(), "vendorId", vendor.getId().toString()));
             return OwnResponse.from(existing);
@@ -84,7 +80,7 @@ public class ResponseService {
         UUID versionId = versions.findFirstByRfiIdOrderByVersionNoDesc(rfiId).map(RfiVersion::getId)
                 .orElseThrow(ResponseService::rfiNotFound);
         SubmittedResponse created = responses
-                .saveAndFlush(new SubmittedResponse(rfiId, versionId, vendor.getId(), answersJson, now));
+                .saveAndFlush(new SubmittedResponse(rfiId, versionId, vendor.getId(), normalised, now));
         audit.record("RFI_RESPONSE", created.getId(), "RESPONSE_SUBMITTED", me.userId(),
                 Map.of("rfiId", rfiId.toString(), "vendorId", vendor.getId().toString()));
         events.publishEvent(new ResponseReceived(rfiId, vendor.getId()));
@@ -134,22 +130,8 @@ public class ResponseService {
                 .orElseThrow(ResponseService::rfiNotFound);
     }
 
-    private void validate(String answersJson) {
-        if (answersJson == null || answersJson.length() > MAX_ANSWERS_CHARS) {
-            throw badAnswers("answersJson is missing or larger than 1 MB");
-        }
-        try {
-            JsonNode node = mapper.readTree(answersJson);
-            if (node == null || !node.isObject()) {
-                throw badAnswers("answersJson must be a JSON object");
-            }
-        } catch (JsonProcessingException e) {
-            throw badAnswers("answersJson is not valid JSON");
-        }
-    }
-
-    private static ResponseStatusException badAnswers(String msg) {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST, msg);
+    private static String normalise(String answersJson) {
+        return JsonInput.parseObject(answersJson, MAX_ANSWERS_BYTES, "answersJson").toString();
     }
 
     private static ResponseStatusException rfiNotFound() {

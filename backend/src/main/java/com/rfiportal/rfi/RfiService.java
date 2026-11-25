@@ -168,18 +168,7 @@ public class RfiService {
     }
 
     private JsonNode parseObject(String json, String what) {
-        try {
-            JsonNode n = mapper.readTree(json);
-            if (n == null || !n.isObject()) {
-                throw bad(what + " must be a JSON object");
-            }
-            return n;
-        } catch (JsonProcessingException | RuntimeException e) {
-            if (e instanceof ResponseStatusException r) {
-                throw r;
-            }
-            throw bad(what + " is not valid JSON");
-        }
+        return com.rfiportal.common.JsonInput.parseObject(json, Integer.MAX_VALUE, what);
     }
 
     private static void assertUniqueNames(JsonNode survey) {

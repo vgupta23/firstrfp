@@ -68,6 +68,15 @@ class QuestionBankTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void questionJsonWithTrailingGarbage_400() throws Exception {
+        for (String bad : List.of(q("tg", "T") + " garbage", q("tg", "T") + q("tg2", "T"))) {
+            mvc.perform(post("/api/bank").with(as("sub-bank-sme_role", "sme_role"))
+                            .contentType(MediaType.APPLICATION_JSON).content(body("c", List.of(), bad)))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
     void legal_canCreate() throws Exception {
         create("legal_role", "cat-" + UUID.randomUUID(), List.of(), q("n3", "Legal q"));
     }
