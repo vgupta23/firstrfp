@@ -77,6 +77,7 @@ CREATE TABLE rfi_responses (
 
 CREATE TABLE audit_log (
     id          uuid PRIMARY KEY,
+    seq         bigint GENERATED ALWAYS AS IDENTITY,
     at          timestamptz NOT NULL DEFAULT now(),
     actor_id    uuid,
     action      varchar(64) NOT NULL,

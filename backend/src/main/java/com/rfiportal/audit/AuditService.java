@@ -22,6 +22,6 @@ public class AuditService {
 
     @Transactional(readOnly = true)
     public List<AuditLog> history(String entityType, UUID entityId) {
-        return repository.findByEntityTypeAndEntityIdOrderByAtAsc(entityType, entityId.toString());
+        return repository.findByEntityTypeAndEntityIdOrderBySeqAsc(entityType, entityId.toString());
     }
 }

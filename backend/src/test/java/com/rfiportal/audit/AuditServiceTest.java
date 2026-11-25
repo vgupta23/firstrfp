@@ -31,4 +31,16 @@ class AuditServiceTest extends AbstractIntegrationTest {
         assertThat(history.get(0).getDetail()).containsEntry("title", "First");
         assertThat(history.get(1).getDetail()).isNull();
     }
+
+    @Test
+    void history_isInInsertionOrder_forRapidRecords() {
+        UUID entityId = UUID.randomUUID();
+        List<String> expected = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            expected.add("ACTION_" + i);
+            audit.record("RFI", entityId, "ACTION_" + i, null, null);
+        }
+        assertThat(audit.history("RFI", entityId)).extracting(AuditLog::getAction)
+                .containsExactlyElementsOf(expected);
+    }
 }

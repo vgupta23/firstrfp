@@ -6,5 +6,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 interface AuditLogRepository extends JpaRepository<AuditLog, UUID> {
 
-    List<AuditLog> findByEntityTypeAndEntityIdOrderByAtAsc(String entityType, String entityId);
+    List<AuditLog> findByEntityTypeAndEntityIdOrderBySeqAsc(String entityType, String entityId);
 }

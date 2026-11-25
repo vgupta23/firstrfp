@@ -17,6 +17,9 @@ public class AuditLog {
     @Id
     private UUID id;
 
+    @Column(insertable = false, updatable = false)
+    private Long seq;
+
     @Column(name = "at", nullable = false)
     private Instant at = Instant.now();
 
@@ -48,10 +51,11 @@ public class AuditLog {
     }
 
     public UUID getId() { return id; }
+    public Long getSeq() { return seq; }
     public Instant getAt() { return at; }
     public UUID getActorId() { return actorId; }
     public String getAction() { return action; }
     public String getEntityType() { return entityType; }
     public String getEntityId() { return entityId; }
-    public Map<String, Object> getDetail() { return detail; }
+    public Map<String, Object> getDetail() { return detail == null ? null : java.util.Collections.unmodifiableMap(detail); }
 }
