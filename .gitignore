@@ -1,2 +1,13 @@
 .superpowers/
 .claude/
+target/
+node_modules/
+dist/
+build/
+*.log
+.idea/
+*.iml
+.vscode/
+.DS_Store
+backend/data/
+.env

@@ -1,0 +1,147 @@
+{
+  "realm": "rfi",
+  "enabled": true,
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "verifyEmail": true,
+  "duplicateEmailsAllowed": false,
+  "sslRequired": "none",
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "no-reply@rfi-portal.local",
+    "fromDisplayName": "RFI Portal",
+    "auth": "false",
+    "ssl": "false",
+    "starttls": "false"
+  },
+  "roles": {
+    "realm": [
+      {
+        "name": "sme_role"
+      },
+      {
+        "name": "legal_role"
+      },
+      {
+        "name": "vendor_role"
+      },
+      {
+        "name": "admin_role"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "rfi-portal-spa",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*"
+      }
+    },
+    {
+      "clientId": "rfi-portal-backend",
+      "enabled": true,
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "REDACTED-SECRET"
+    }
+  ],
+  "users": [
+    {
+      "username": "sme",
+      "email": "sme@example.com",
+      "firstName": "Sme",
+      "lastName": "Dev",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "REDACTED-SECRET",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "sme_role"
+      ]
+    },
+    {
+      "username": "legal",
+      "email": "legal@example.com",
+      "firstName": "Legal",
+      "lastName": "Dev",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "REDACTED-SECRET",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "legal_role"
+      ]
+    },
+    {
+      "username": "vendor",
+      "email": "vendor@example.com",
+      "firstName": "Vendor",
+      "lastName": "Dev",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "REDACTED-SECRET",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "vendor_role"
+      ]
+    },
+    {
+      "username": "admin",
+      "email": "admin@example.com",
+      "firstName": "Admin",
+      "lastName": "Dev",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "REDACTED-SECRET",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin_role"
+      ]
+    },
+    {
+      "username": "service-account-rfi-portal-backend",
+      "enabled": true,
+      "serviceAccountClientId": "rfi-portal-backend",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "view-users"
+        ]
+      }
+    }
+  ]
+}
