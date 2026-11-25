@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './auth/AuthProvider';
 import { RequireRole } from './auth/RequireRole';
-import { ADMIN, STAFF, VENDOR } from './auth/roles';
+import { ADMIN, LEGAL, STAFF, VENDOR } from './auth/roles';
 import { Layout } from './layout/Layout';
 import { Home } from './pages/Home';
 import { Register } from './pages/Register';
@@ -14,9 +14,8 @@ const guarded = (roles: string[], title: string): ReactNode => (
   </RequireRole>
 );
 
-export function App() {
+export function AppRoutes() {
   return (
-    <AuthProvider>
       <Routes>
         <Route path="/register" element={<Register />} />
         <Route path="/auth/callback" element={<p role="status">Signing in…</p>} />
@@ -25,7 +24,7 @@ export function App() {
           <Route path="/" element={<Home />} />
           <Route path="/rfis" element={guarded(STAFF, 'RFIs')} />
           <Route path="/rfis/:id" element={guarded(STAFF, 'RFI')} />
-          <Route path="/vendors" element={guarded(STAFF, 'Vendors')} />
+          <Route path="/vendors" element={guarded([LEGAL, ADMIN], 'Vendors')} />
           <Route path="/bank" element={guarded(STAFF, 'Question bank')} />
           <Route path="/admin" element={guarded([ADMIN], 'Admin')} />
           <Route path="/vendor" element={guarded([VENDOR], 'Vendor dashboard')} />
@@ -35,6 +34,13 @@ export function App() {
           <Route path="*" element={<p role="alert">Page not found.</p>} />
         </Route>
       </Routes>
+  );
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <AppRoutes />
     </AuthProvider>
   );
 }

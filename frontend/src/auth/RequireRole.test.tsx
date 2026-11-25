@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { routerFuture } from '../routerFuture';
 import { RequireRole } from './RequireRole';
@@ -40,5 +41,17 @@ describe('RequireRole', () => {
     renderGuard(value);
     expect(value.login).not.toHaveBeenCalled();
     expect(screen.queryByText('secret')).not.toBeInTheDocument();
+  });
+
+  it('RequireRole_showsErrorWithRetryAndSignOut_whenSessionFailed', () => {
+    const retry = vi.fn();
+    const value = authValue(null, { error: 'boom', retry });
+    renderGuard(value);
+    expect(value.login).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('boom');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(value.logout).toHaveBeenCalledTimes(1);
   });
 });

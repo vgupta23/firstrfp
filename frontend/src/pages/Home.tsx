@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { AuthError } from '../auth/AuthError';
 import { landingFor } from '../auth/roles';
 
 export function Home() {
@@ -12,7 +13,7 @@ export function Home() {
   }, [needsLogin, login]);
 
   if (loading) return <p role="status">Loading…</p>;
-  if (error) return <p role="alert">Could not load your session: {error}</p>;
+  if (error) return <AuthError message={error} />;
   if (!user) return <p role="status">Redirecting to sign in…</p>;
   const target = landingFor(user.roles);
   if (!target) return <p role="alert">Your account has no role assigned for this portal. Contact an administrator.</p>;

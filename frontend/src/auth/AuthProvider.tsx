@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { UserManager } from 'oidc-client-ts';
-import { api, configureApi } from '../api/client';
+import { api, ApiError, configureApi } from '../api/client';
 import { AuthContext, type AuthState, type AuthUser } from './AuthContext';
+import { BLOCKED_MESSAGE, clearLoginGuard, guardedLogin } from './loginGuard';
 import { createUserManager } from './oidc';
 
 interface Me {
@@ -23,10 +24,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const started = useRef(false);
   const isSilent = location.pathname === '/auth/silent';
 
-  const login = useCallback(() => {
+  const redirectToLogin = useCallback(() => {
     const returnTo = window.location.pathname + window.location.search;
     void mgr.signinRedirect({ state: { returnTo } });
   }, [mgr]);
+
+  const blocked = useCallback(() => setError(BLOCKED_MESSAGE), []);
+
+  const login = useCallback(() => guardedLogin(redirectToLogin, blocked), [redirectToLogin, blocked]);
 
   const logout = useCallback(() => {
     void mgr.signoutRedirect();
@@ -37,14 +42,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!u || u.expired) {
       u = await mgr.signinSilent();
     }
-    if (!u) throw new Error('Not signed in');
+    if (!u) throw new ApiError(401, 'Not signed in');
     return u.access_token;
   }, [mgr]);
 
   useEffect(() => {
-    configureApi({ token, login });
+    configureApi({ token, login: redirectToLogin, blocked });
     return () => configureApi(null);
-  }, [token, login]);
+  }, [token, redirectToLogin, blocked]);
+
+  /** Loads /api/me when a (non-expired) user is stored. Throws on failure. */
+  const loadSession = useCallback(async () => {
+    const existing = await mgr.getUser();
+    if (existing && !existing.expired) {
+      const me = await api<Me>('/api/me');
+      setUser({ email: me.email, roles: me.roles });
+      clearLoginGuard();
+    }
+  }, [mgr]);
+
+  const describe = (e: unknown): string | null => {
+    // A 401 is handled by the API client (redirect or loop-guard error); don't overwrite it.
+    if (e instanceof ApiError && e.status === 401) return null;
+    return e instanceof Error ? e.message : 'Sign-in failed';
+  };
 
   useEffect(() => {
     if (started.current) return;
@@ -55,34 +76,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const loadMe = async () => {
-      const me = await api<Me>('/api/me');
-      setUser({ email: me.email, roles: me.roles });
-    };
-
     const run = async () => {
+      let returnTo: string | null = null;
+      const onCallback = location.pathname === '/auth/callback';
       try {
-        let returnTo: string | null = null;
-        if (location.pathname === '/auth/callback') {
+        if (onCallback) {
           const signedIn = await mgr.signinRedirectCallback();
-          const state = signedIn.state as { returnTo?: string } | undefined;
-          returnTo = state?.returnTo && state.returnTo.startsWith('/') ? state.returnTo : '/';
+          const state = signedIn.state as { returnTo?: unknown } | undefined;
+          const r = state?.returnTo;
+          returnTo = typeof r === 'string' && /^\/(?![/\\])/.test(r) ? r : '/';
         }
-        const existing = await mgr.getUser();
-        if (existing && !existing.expired) {
-          configureApi({ token, login });
-          await loadMe();
-        }
-        if (returnTo) navigate(returnTo, { replace: true }); // also strips ?code&state from the URL
+        await loadSession();
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Sign-in failed');
-        if (location.pathname === '/auth/callback') navigate('/', { replace: true });
+        const msg = describe(e);
+        if (msg) setError(msg);
+        if (onCallback && returnTo === null) returnTo = '/';
       } finally {
         setLoading(false);
       }
+      if (returnTo) navigate(returnTo, { replace: true }); // also strips ?code&state from the URL
     };
     void run();
-  }, [mgr, isSilent, location.pathname, navigate, token, login]);
+  }, [mgr, isSilent, location.pathname, navigate, loadSession]);
+
+  const retry = useCallback(() => {
+    clearLoginGuard();
+    setError(null);
+    setLoading(true);
+    loadSession()
+      .catch((e: unknown) => {
+        const msg = describe(e);
+        if (msg) setError(msg);
+      })
+      .finally(() => setLoading(false));
+  }, [loadSession]);
 
   useEffect(() => {
     const onExpired = () => setUser(null);
@@ -95,8 +122,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [mgr]);
 
   const value = useMemo<AuthState>(
-    () => ({ user, loading, error, login, logout, token }),
-    [user, loading, error, login, logout, token],
+    () => ({ user, loading, error, login, logout, token, retry }),
+    [user, loading, error, login, logout, token, retry],
   );
 
   if (isSilent) return null;

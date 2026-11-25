@@ -1,14 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError, configureApi } from './client';
+import { clearLoginGuard } from '../auth/loginGuard';
 
 const login = vi.fn();
+const blocked = vi.fn();
 const fetchMock = vi.fn();
 
 beforeEach(() => {
   login.mockReset();
+  blocked.mockReset();
+  clearLoginGuard();
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
-  configureApi({ token: () => Promise.resolve('tok-123'), login });
+  configureApi({ token: () => Promise.resolve('tok-123'), login, blocked });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -59,4 +63,45 @@ describe('api()', () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
     await expect(api('/api/x', { method: 'DELETE' })).resolves.toBeUndefined();
   });
+
+  it('triggers exactly one login for concurrent 401s', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(new Response('', { status: 401 })));
+    const results = await Promise.allSettled([api('/api/a'), api('/api/b'), api('/api/c')]);
+    expect(results.every((r) => r.status === 'rejected')).toBe(true);
+    expect(login).toHaveBeenCalledTimes(1);
+    expect(blocked).not.toHaveBeenCalled();
+  });
+
+  it('does not redirect again when a login was started recently; reports blocked instead', async () => {
+    window.sessionStorage.setItem('rfi.loginRedirectAt', String(Date.now() - 5_000));
+    fetchMock.mockResolvedValue(new Response('', { status: 401 }));
+    await expect(api('/api/x')).rejects.toMatchObject({ status: 401 });
+    expect(login).not.toHaveBeenCalled();
+    expect(blocked).toHaveBeenCalledTimes(1);
+  });
+
+  it('redirects again once the guard window has passed', async () => {
+    window.sessionStorage.setItem('rfi.loginRedirectAt', String(Date.now() - 60_000));
+    fetchMock.mockResolvedValue(new Response('', { status: 401 }));
+    await expect(api('/api/x')).rejects.toMatchObject({ status: 401 });
+    expect(login).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats a token failure as an authentication failure', async () => {
+    configureApi({ token: () => Promise.reject(new Error('boom')), login, blocked });
+    await expect(api('/api/x')).rejects.toMatchObject({ status: 401 });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(login).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['https://evil.example/x', '//evil.example/x', 'api/x', '/\\evil.example'])(
+    'rejects path %s without calling fetch or fetching a token',
+    async (path) => {
+      const token = vi.fn(() => Promise.resolve('t'));
+      configureApi({ token, login, blocked });
+      await expect(api(path)).rejects.toMatchObject({ status: 400 });
+      expect(token).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -2,6 +2,8 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { ADMIN, LEGAL, SME, VENDOR } from '../auth/roles';
 
+export const VENDORS_STAFF = [LEGAL, ADMIN];
+
 interface NavItem {
   to: string;
   label: string;
@@ -11,7 +13,7 @@ interface NavItem {
 
 const NAV: NavItem[] = [
   { to: '/rfis', label: 'RFIs', roles: [SME, LEGAL, ADMIN] },
-  { to: '/vendors', label: 'Vendors', roles: [SME, LEGAL, ADMIN] },
+  { to: '/vendors', label: 'Vendors', roles: VENDORS_STAFF },
   { to: '/bank', label: 'Question bank', roles: [SME, LEGAL, ADMIN] },
   { to: '/admin', label: 'Admin', roles: [ADMIN] },
   { to: '/vendor', label: 'Dashboard', roles: [VENDOR], end: true },
@@ -28,9 +30,11 @@ export function Layout() {
         <span className="app-name">RFI Portal</span>
         <span className="topbar-user">
           {user && <span>{user.email}</span>}
-          <button type="button" onClick={logout}>
-            Log out
-          </button>
+          {user && (
+            <button type="button" onClick={logout}>
+              Log out
+            </button>
+          )}
         </span>
       </header>
       <nav className="sidenav" aria-label="Main">

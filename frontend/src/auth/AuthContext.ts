@@ -11,6 +11,8 @@ export interface AuthState {
   /** Set when the session could not be established (e.g. /api/me failed); prevents login loops. */
   error?: string | null;
   login(): void;
+  /** Clears the error state and reloads the session. */
+  retry?(): void;
   logout(): void;
   token(): Promise<string>;
 }
