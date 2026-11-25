@@ -84,6 +84,7 @@ describe('Register', () => {
     await user.click(screen.getByRole('button', { name: /^register$/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/total at most 100/i);
     expect(vendorApi.registerVendor).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveFocus(); // no single field to focus: the summary gets focus
   });
 
   it('shows a polite try-later message on 429', async () => {
@@ -108,6 +109,15 @@ describe('Register', () => {
     vi.mocked(vendorApi.registerVendor).mockRejectedValueOnce(new vendorApi.RegistrationError(503, 'x'));
     await user.click(screen.getByRole('button', { name: /^register$/i }));
     expect(await screen.findByText(/something went wrong.*try again/i)).toBeInTheDocument();
+  });
+
+  it('shows a generic message for a 400 without field names', async () => {
+    vi.mocked(vendorApi.registerVendor).mockRejectedValue(new vendorApi.RegistrationError(400, 'x'));
+    const user = userEvent.setup();
+    renderRegister();
+    await fillValid(user);
+    await user.click(screen.getByRole('button', { name: /^register$/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/the form could not be processed/i);
   });
 
   it('disables the submit button while a request is in flight', async () => {
@@ -149,7 +159,10 @@ describe('Register', () => {
     expect(tax).toHaveAttribute('type', 'password');
     expect(tax).toHaveAttribute('autocomplete', 'off');
     await user.click(screen.getByRole('button', { name: /^register$/i }));
-    expect(screen.getByText(/legal business name is required/i)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/legal business name is required/i);
+    expect(screen.getByLabelText(/^Legal business name/)).toHaveFocus();
+    expect(screen.getByLabelText(/^Entity type/)).toHaveAttribute('aria-describedby');
+    expect(screen.getByLabelText(/^Tax ID/)).toHaveAccessibleDescription(/stored encrypted.*tax id is required/i);
     expect(vendorApi.registerVendor).not.toHaveBeenCalled();
     expect(screen.getByText(/single person authorised to respond/i)).toBeInTheDocument();
   });

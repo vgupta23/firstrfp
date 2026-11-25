@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { RegistrationError, registerVendor } from '../api/vendor';
 import { ProfileFields } from './vendor/ProfileFields';
@@ -10,6 +10,7 @@ const CONFIRMATION = 'Check your email to verify your address and set your passw
 function failureMessage(e: unknown): string {
   if (e instanceof RegistrationError) {
     if (e.status === 429) return 'Too many attempts from your network. Please try again later.';
+    if (e.status === 400 && e.fields.length === 0) return 'The form could not be processed. Please check your details and try again.';
     if (e.status === 400) return 'Some details need attention. Please correct the highlighted fields.';
   }
   return 'Something went wrong. Please try again.';
@@ -21,6 +22,16 @@ export function Register() {
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
+  const summaryRef = useRef<HTMLDivElement>(null);
+
+  // After a failed validation, move focus to the first invalid field (or the summary when none is a field).
+  useEffect(() => {
+    if (attempt === 0) return;
+    const first = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    (first ?? summaryRef.current)?.focus();
+  }, [attempt]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -28,7 +39,10 @@ export function Register() {
     const found = validateForm(form, { registration: true });
     setErrors(found);
     setFailure(null);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0) {
+      setAttempt((n) => n + 1);
+      return;
+    }
     setPending(true);
     try {
       await registerVendor(toRegistration(form));
@@ -60,7 +74,17 @@ export function Register() {
     <main className="public">
       <h1>Vendor registration</h1>
       <p className="muted">Fields marked * are required. You will set your password after verifying your email.</p>
-      <form onSubmit={(e) => void submit(e)} noValidate aria-label="Vendor registration">
+      <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate aria-label="Vendor registration">
+        {Object.keys(errors).length > 0 && !failure && (
+          <div ref={summaryRef} role="alert" tabIndex={-1} className="error">
+            <p>Please fix the following before registering:</p>
+            <ul>
+              {Object.entries(errors).map(([key, msg]) => (
+                <li key={key}>{msg}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <ProfileFields value={form} onChange={setForm} errors={errors} registration />
         {failure && (
           <p role="alert" className="error">

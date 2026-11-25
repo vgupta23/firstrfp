@@ -22,8 +22,9 @@ export function VendorRespond() {
   const save = useMutation({
     mutationFn: () => saveVendorResponse(id, JSON.stringify(answers.current ?? {})),
     onMutate: () => setSaved(false),
-    onSuccess: () => {
+    onSuccess: (savedResponse) => {
       setSaved(true);
+      qc.setQueryData(vendorKeys.response(id), savedResponse);
       void qc.invalidateQueries({ queryKey: vendorKeys.responses });
     },
     onError: (e) => {

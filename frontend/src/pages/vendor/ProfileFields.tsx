@@ -46,7 +46,7 @@ function Text({ label, value, onChange, error, type = 'text', autoComplete, requ
         autoComplete={autoComplete}
         disabled={disabled}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-err` : help ? `${id}-help` : undefined}
+        aria-describedby={[help && `${id}-help`, error && `${id}-err`].filter(Boolean).join(' ') || undefined}
         onChange={(e) => onChange(e.target.value)}
       />
       {help && <small id={`${id}-help`} className="muted">{help}</small>}
@@ -88,6 +88,7 @@ function Select({
         value={value}
         disabled={disabled}
         aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-err` : undefined}
         onChange={(e) => onChange(e.target.value)}
       >
         <option value="">Select…</option>
@@ -97,7 +98,11 @@ function Select({
           </option>
         ))}
       </select>
-      {error && <small className="error">{error}</small>}
+      {error && (
+        <small id={`${id}-err`} className="error">
+          {error}
+        </small>
+      )}
     </div>
   );
 }
@@ -275,12 +280,8 @@ export function ProfileFields({ value, onChange, errors, registration, disabled 
         <p aria-live="polite" className={total > 100 ? 'error' : 'muted'}>
           Total ownership: {total}%
         </p>
-        {errors.ownershipTotal && (
-          <p role="alert" className="error">
-            {errors.ownershipTotal}
-          </p>
-        )}
-        {errors.owners && <p role="alert" className="error">{errors.owners}</p>}
+        {errors.ownershipTotal && <p className="error">{errors.ownershipTotal}</p>}
+        {errors.owners && <p className="error">{errors.owners}</p>}
       </fieldset>
 
       <fieldset disabled={disabled}>

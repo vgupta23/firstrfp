@@ -19,6 +19,7 @@ vi.mock('../../api/vendor', async (orig) => ({
   listVendorRfis: vi.fn(),
   getVendorRfi: vi.fn(),
   getVendorResponse: vi.fn(),
+  getVendorResponseDetail: vi.fn(),
   saveVendorResponse: vi.fn(),
   listVendorResponses: vi.fn(),
 }));
@@ -109,6 +110,8 @@ describe('vendor shell', () => {
     expect(disabled).toHaveAttribute('aria-disabled', 'true');
     expect(disabled).toHaveAttribute('title', 'Available once you are qualified');
     expect(disabled.closest('a')).toBeNull();
+    const hint = document.getElementById(disabled.getAttribute('aria-describedby')!);
+    expect(hint).toHaveTextContent('Available once you are qualified');
     unmount();
 
     renderAt('/vendor', 'QUALIFIED');
@@ -151,7 +154,7 @@ describe('Dashboard', () => {
     expect(within(rows[1]!).getByText('Published')).toBeInTheDocument();
     expect(within(rows[1]!).getByRole('link', { name: /edit response/i })).toHaveAttribute('href', '/vendor/rfis/1');
     expect(within(rows[2]!).getByText('Closed')).toBeInTheDocument();
-    expect(within(rows[2]!).getByRole('link', { name: /view response/i })).toHaveAttribute('href', '/vendor/rfis/2');
+    expect(within(rows[2]!).getByRole('link', { name: /view response/i })).toHaveAttribute('href', '/vendor/responses/2');
   });
 
   it('REJECTED banner shows Legal note and links to Vetting & Profile', async () => {
@@ -226,21 +229,107 @@ describe('Vetting & Profile', () => {
     await waitFor(() => expect(vendorApi.uploadVendorDocument).toHaveBeenCalledWith('CREDIT_CHECK', file));
   });
 
-  it('rejects wrong type and too-large files client-side', async () => {
+  it.each([
+    ['wrong extension', new File(['%PDF-1.4'], 'run.exe', { type: 'application/pdf' }), /only pdf, png or jpg/i],
+    ['empty file type', new File(['%PDF-1.4'], 'a.pdf', { type: '' }), /genuine pdf, png or jpg/i],
+    ['wrong magic bytes', new File(['MZ not a pdf'], 'a.pdf', { type: 'application/pdf' }), /genuine pdf, png or jpg/i],
+    ['png named as pdf', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'a.pdf', { type: 'application/pdf' }), /genuine/i],
+  ])('rejects %s client-side', async (_n, file, message) => {
     const user = userEvent.setup({ applyAccept: false });
     renderAt('/vendor/profile', 'REGISTERED');
     await screen.findByLabelText(/^Legal business name/);
-    const input = screen.getByLabelText(/^file/i);
-    await user.upload(input, new File(['x'], 'run.exe', { type: 'application/x-msdownload' }));
+    await user.upload(screen.getByLabelText(/^file/i), file);
     await user.click(screen.getByRole('button', { name: /^upload$/i }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/only pdf, png or jpg/i);
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(vendorApi.uploadVendorDocument).not.toHaveBeenCalled();
+  });
 
-    const big = new File(['x'], 'big.pdf', { type: 'application/pdf' });
+  it('rejects a too-large file client-side', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    renderAt('/vendor/profile', 'REGISTERED');
+    await screen.findByLabelText(/^Legal business name/);
+    const big = new File(['%PDF-1.4'], 'big.pdf', { type: 'application/pdf' });
     Object.defineProperty(big, 'size', { value: 10 * 1024 * 1024 + 1 });
-    await user.upload(input, big);
+    await user.upload(screen.getByLabelText(/^file/i), big);
     await user.click(screen.getByRole('button', { name: /^upload$/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/10 MB/);
     expect(vendorApi.uploadVendorDocument).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['curated 400 message', new ApiError(400, 'File exceeds the 10 MB limit', true), /file exceeds the 10 mb limit/i],
+    ['generic 400', new ApiError(400, 'Bad Request', false), /rejected: it must be a genuine pdf, png or jpg/i],
+    ['413', new ApiError(413, 'Payload Too Large', false), /larger than 10 MB/],
+  ])('maps a %s from the server', async (_n, error, message) => {
+    vi.mocked(vendorApi.uploadVendorDocument).mockRejectedValue(error);
+    const user = userEvent.setup();
+    renderAt('/vendor/profile', 'REGISTERED');
+    await screen.findByLabelText(/^Legal business name/);
+    await user.upload(screen.getByLabelText(/^file/i), new File(['%PDF-1.4'], 'a.pdf', { type: 'application/pdf' }));
+    await user.click(screen.getByRole('button', { name: /^upload$/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  });
+});
+
+describe('Response history', () => {
+  const detail = (over: Partial<vendorApi.OwnResponseDetail> = {}): vendorApi.OwnResponseDetail => ({
+    rfiId: '2',
+    rfiNumber: 'RFI-2',
+    title: 'Old RFI',
+    rfiStatus: 'CLOSED',
+    closeAt: null,
+    versionId: 'ver',
+    versionNo: 1,
+    surveyJson: JSON.stringify({ elements: [{ type: 'text', name: 'q1', title: 'Your name' }] }),
+    answersJson: JSON.stringify({ q1: 'Cora' }),
+    submittedAt: '2026-02-01T10:00:00Z',
+    updatedAt: '2026-02-02T10:00:00Z',
+    ...over,
+  });
+
+  it('closed RFI row opens the read-only view of the frozen response', async () => {
+    vi.mocked(vendorApi.listVendorResponses).mockResolvedValue([summary('2', 'CLOSED')]);
+    vi.mocked(vendorApi.getVendorResponseDetail).mockResolvedValue(detail());
+    const user = userEvent.setup();
+    renderAt('/vendor');
+    await user.click(await screen.findByRole('link', { name: /view response/i }));
+    expect(await screen.findByDisplayValue('Cora')).toHaveAttribute('readonly');
+    expect(vendorApi.getVendorResponseDetail).toHaveBeenCalledWith('2');
+    expect(vendorApi.getVendorRfi).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /^save$/i })).toBeNull();
+  });
+
+  it.each(['EXPIRED', 'REJECTED'] as const)('%s vendor can still open history (even for a published RFI)', async (status) => {
+    vi.mocked(vendorApi.listVendorResponses).mockResolvedValue([summary('2', 'PUBLISHED')]);
+    vi.mocked(vendorApi.getVendorResponseDetail).mockResolvedValue(detail({ rfiStatus: 'PUBLISHED' }));
+    const user = userEvent.setup();
+    renderAt('/vendor', status);
+    const link = await screen.findByRole('link', { name: /view response/i });
+    expect(link).toHaveAttribute('href', '/vendor/responses/2');
+    await user.click(link);
+    expect(await screen.findByDisplayValue('Cora')).toBeInTheDocument();
+  });
+
+  it('qualified vendor with a published RFI goes to the edit page', async () => {
+    vi.mocked(vendorApi.listVendorResponses).mockResolvedValue([summary('2', 'PUBLISHED')]);
+    renderAt('/vendor', 'QUALIFIED');
+    expect(await screen.findByRole('link', { name: /edit response/i })).toHaveAttribute('href', '/vendor/rfis/2');
+  });
+
+  it('renders a malicious title as literal text in the read-only view', async () => {
+    vi.mocked(vendorApi.getVendorResponseDetail).mockResolvedValue(
+      detail({ surveyJson: JSON.stringify({ elements: [{ type: 'text', name: 'q1', title: EVIL }] }) }),
+    );
+    const { container } = renderAt('/vendor/responses/2', 'EXPIRED');
+    await screen.findByRole('textbox');
+    expect(container.textContent).toContain(EVIL);
+    expect(container.querySelector('img')).toBeNull();
+  });
+
+  it('shows the server message when there is no such response', async () => {
+    vi.mocked(vendorApi.getVendorResponseDetail).mockRejectedValue(new ApiError(404, 'RFI not found', true));
+    renderAt('/vendor/responses/zzz', 'REGISTERED');
+    expect(await screen.findByRole('alert')).toHaveTextContent('RFI not found');
   });
 });
 
@@ -275,7 +364,14 @@ describe('Active RFIs', () => {
 describe('Respond', () => {
   it('respond_submitsAnswers', async () => {
     vi.mocked(vendorApi.getVendorRfi).mockResolvedValue(rfi());
-    vi.mocked(vendorApi.saveVendorResponse).mockResolvedValue({} as vendorApi.OwnResponse);
+    vi.mocked(vendorApi.saveVendorResponse).mockResolvedValue({
+      id: 'x',
+      rfiId: 'r1',
+      versionId: 'ver',
+      answersJson: JSON.stringify({ q1: 'Cora' }),
+      submittedAt: '2026-02-01T10:00:00Z',
+      updatedAt: '2026-02-01T10:00:00Z',
+    });
     const user = userEvent.setup();
     renderAt('/vendor/rfis/r1');
     expect(await screen.findByText('Cloud hosting')).toBeInTheDocument();
@@ -288,6 +384,7 @@ describe('Respond', () => {
     expect(JSON.parse(json)).toEqual({ q1: 'Cora' });
     expect(await screen.findByRole('status', { name: '' })).toBeTruthy();
     expect(screen.getByText(/response saved/i)).toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveValue('Cora'); // edits survive the save
   });
 
   it('prefills from the existing response and reports save errors', async () => {

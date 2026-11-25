@@ -34,9 +34,19 @@ function VendorNavItems() {
         {qualified ? (
           <NavLink to="/vendor/rfis">Active RFIs</NavLink>
         ) : (
-          <span className="nav-disabled" aria-disabled="true" title="Available once you are qualified">
-            Active RFIs
-          </span>
+          <>
+            <span
+              className="nav-disabled"
+              aria-disabled="true"
+              aria-describedby="active-rfis-hint"
+              title="Available once you are qualified"
+            >
+              Active RFIs
+            </span>
+            <span id="active-rfis-hint" className="visually-hidden">
+              Available once you are qualified
+            </span>
+          </>
         )}
       </li>
       <li>

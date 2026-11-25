@@ -101,6 +101,21 @@ export interface OwnResponse {
   updatedAt: string;
 }
 
+/** A vendor's own past response with the frozen survey version it answered. */
+export interface OwnResponseDetail {
+  rfiId: string;
+  rfiNumber: string;
+  title: string;
+  rfiStatus: RfiStatus;
+  closeAt: string | null;
+  versionId: string;
+  versionNo: number;
+  surveyJson: string;
+  answersJson: string;
+  submittedAt: string;
+  updatedAt: string;
+}
+
 export interface ResponseSummary {
   rfiId: string;
   rfiNumber: string;
@@ -115,6 +130,7 @@ export const vendorKeys = {
   rfi: (id: string) => ['vendor', 'rfi', id] as const,
   response: (id: string) => ['vendor', 'response', id] as const,
   responses: ['vendor', 'responses'] as const,
+  responseDetail: (rfiId: string) => ['vendor', 'responseDetail', rfiId] as const,
 };
 
 const seg = encodeURIComponent;
@@ -133,6 +149,10 @@ export function uploadVendorDocument(type: DocumentType, file: File): Promise<Ve
 export const listVendorRfis = () => api<VendorRfi[]>('/api/vendor/rfis');
 export const getVendorRfi = (id: string) => api<VendorRfi>(`/api/vendor/rfis/${seg(id)}`);
 export const listVendorResponses = () => api<ResponseSummary[]>('/api/vendor/responses');
+
+/** Read-only history view; works for any vendor status and for closed RFIs. */
+export const getVendorResponseDetail = (rfiId: string) =>
+  api<OwnResponseDetail>(`/api/vendor/responses/${seg(rfiId)}`);
 
 /** Resolves to null when the vendor has not answered yet (404). */
 export async function getVendorResponse(rfiId: string): Promise<OwnResponse | null> {

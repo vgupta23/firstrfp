@@ -3,10 +3,13 @@ import { guardedLogin } from '../auth/loginGuard';
 
 export class ApiError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** True when the message is the server's curated `message` field (not a generic status text). */
+  readonly curated: boolean;
+  constructor(status: number, message: string, curated = false) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.curated = curated;
   }
 }
 
@@ -25,23 +28,23 @@ export function configureApi(s: Session | null): void {
   session = s;
 }
 
-async function errorMessage(res: Response): Promise<string> {
+async function errorMessage(res: Response): Promise<{ message: string; curated: boolean }> {
   try {
     const text = await res.text();
     if (text) {
       try {
         const body = JSON.parse(text) as { message?: unknown; error?: unknown };
-        if (typeof body.message === 'string' && body.message) return body.message;
-        if (typeof body.error === 'string' && body.error) return body.error;
+        if (typeof body.message === 'string' && body.message) return { message: body.message, curated: true };
+        if (typeof body.error === 'string' && body.error) return { message: body.error, curated: false };
       } catch {
         /* not JSON */
       }
-      return text.slice(0, 500);
+      return { message: text.slice(0, 500), curated: false };
     }
   } catch {
     /* ignore */
   }
-  return res.statusText || `HTTP ${res.status}`;
+  return { message: res.statusText || `HTTP ${res.status}`, curated: false };
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -71,7 +74,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (res.status === 401) {
     throw authFailed();
   }
-  if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
+  if (!res.ok) {
+    const m = await errorMessage(res);
+    throw new ApiError(res.status, m.message, m.curated);
+  }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;

@@ -13,6 +13,7 @@ import { Stub } from './pages/Stub';
 import { QualifiedOnly } from './pages/vendor/common';
 import { VendorHome } from './pages/vendor/VendorHome';
 import { VendorProfile } from './pages/vendor/VendorProfile';
+import { VendorResponseView } from './pages/vendor/VendorResponseView';
 import { VendorRespond } from './pages/vendor/VendorRespond';
 import { VendorRfiList } from './pages/vendor/VendorRfiList';
 
@@ -36,6 +37,7 @@ export function AppRoutes() {
           <Route path="/vendor" element={guardedEl([VENDOR], <VendorHome />)} />
           <Route path="/vendor/rfis" element={guardedEl([VENDOR], <QualifiedOnly><VendorRfiList /></QualifiedOnly>)} />
           <Route path="/vendor/rfis/:id" element={guardedEl([VENDOR], <QualifiedOnly><VendorRespond /></QualifiedOnly>)} />
+          <Route path="/vendor/responses/:rfiId" element={guardedEl([VENDOR], <VendorResponseView />)} />
           <Route path="/vendor/profile" element={guardedEl([VENDOR], <VendorProfile />)} />
           <Route path="*" element={<p role="alert">Page not found.</p>} />
         </Route>

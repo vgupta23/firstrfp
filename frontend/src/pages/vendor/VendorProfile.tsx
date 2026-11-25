@@ -7,7 +7,8 @@ import {
   type DocumentType,
   type VendorProfile as Profile,
 } from '../../api/vendor';
-import { ErrorAlert } from '../../components/ErrorAlert';
+import { ApiError } from '../../api/client';
+import { ErrorAlert, errorText } from '../../components/ErrorAlert';
 import { formatLocal } from '../../components/formatDate';
 import { STATUS_LABELS, useVendorProfile } from './common';
 import { ProfileFields } from './ProfileFields';
@@ -25,15 +26,53 @@ const ALLOWED_EXT = ['pdf', 'png', 'jpg', 'jpeg'];
 const ALLOWED_MIME = ['application/pdf', 'image/png', 'image/jpeg'];
 const DOC_LABELS: Record<DocumentType, string> = { NDA: 'NDA', CREDIT_CHECK: 'Credit check', OTHER: 'Other' };
 
-/** Mirrors the backend's DocumentValidator limits; returns an error message or null. */
-export function checkFile(file: File): string | null {
-  const ext = file.name.includes('.') ? file.name.split('.').pop()!.toLowerCase() : '';
-  if (!ALLOWED_EXT.includes(ext) || (file.type && !ALLOWED_MIME.includes(file.type))) {
-    return 'Only PDF, PNG or JPG files are accepted.';
+const startsWith = (b: Uint8Array, sig: number[]) => b.length >= sig.length && sig.every((v, i) => b[i] === v);
+
+function readHead(file: File): Promise<ArrayBuffer> {
+  const part = file.slice(0, 8);
+  if (typeof part.arrayBuffer === 'function') return part.arrayBuffer();
+  return new Promise((resolve, reject) => {
+    // fallback for environments without Blob.arrayBuffer (e.g. jsdom)
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(part);
+  });
+}
+
+async function sniff(file: File): Promise<string | null> {
+  try {
+    const head = new Uint8Array(await readHead(file));
+    if (startsWith(head, [0x25, 0x50, 0x44, 0x46, 0x2d])) return 'application/pdf'; // %PDF-
+    if (startsWith(head, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+    if (startsWith(head, [0xff, 0xd8, 0xff])) return 'image/jpeg';
+  } catch {
+    /* unreadable */
   }
-  if (file.size > MAX_BYTES) return 'The file is larger than 10 MB.';
-  if (file.size === 0) return 'The file is empty.';
   return null;
+}
+
+const REJECTED = 'The file was rejected: it must be a genuine PDF, PNG or JPG.';
+
+/** Mirrors the backend's DocumentValidator (extension, declared type, size, magic bytes); returns an error or null. */
+export async function checkFile(file: File): Promise<string | null> {
+  const ext = file.name.includes('.') ? file.name.split('.').pop()!.toLowerCase() : '';
+  if (!ALLOWED_EXT.includes(ext)) return 'Only PDF, PNG or JPG files are accepted.';
+  if (!ALLOWED_MIME.includes(file.type)) return REJECTED; // an empty or unknown type fails too
+  if (file.size === 0) return 'The file is empty.';
+  if (file.size > MAX_BYTES) return 'The file is larger than 10 MB.';
+  const real = await sniff(file);
+  if (real === null || real !== file.type) return REJECTED;
+  return null;
+}
+
+/** User-facing text for a failed upload request. */
+function uploadErrorText(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.status === 413) return 'The file is larger than 10 MB.';
+    if (e.status === 400) return e.curated && e.message ? e.message : REJECTED;
+  }
+  return errorText(e);
 }
 
 function Summary({ p }: { p: Profile }) {
@@ -107,6 +146,7 @@ function Documents({ p }: { p: Profile }) {
   const input = useRef<HTMLInputElement>(null);
   const upload = useMutation({
     mutationFn: ({ t, f }: { t: DocumentType; f: File }) => uploadVendorDocument(t, f),
+    onMutate: () => setProblem(null),
     onSuccess: () => {
       setFile(null);
       if (input.current) input.current.value = '';
@@ -114,9 +154,9 @@ function Documents({ p }: { p: Profile }) {
     },
   });
   const has = (t: DocumentType) => p.documents.some((d) => d.docType === t && d.current);
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const msg = file ? checkFile(file) : 'Choose a file to upload.';
+    const msg = file ? await checkFile(file) : 'Choose a file to upload.';
     setProblem(msg);
     if (!msg && file) upload.mutate({ t: type, f: file });
   };
@@ -127,7 +167,7 @@ function Documents({ p }: { p: Profile }) {
         <li>NDA: {has('NDA') ? '✓ uploaded' : 'missing'}</li>
         <li>Credit check: {has('CREDIT_CHECK') ? '✓ uploaded' : 'missing'}</li>
       </ul>
-      <form onSubmit={submit} noValidate>
+      <form onSubmit={(e) => void submit(e)} noValidate>
         <div className="field">
           <label htmlFor="doc-type">Document type</label>
           <select id="doc-type" value={type} onChange={(e) => setType(e.target.value as DocumentType)}>
@@ -156,7 +196,11 @@ function Documents({ p }: { p: Profile }) {
             {problem}
           </p>
         )}
-        <ErrorAlert error={upload.error} />
+        {upload.error && (
+          <p role="alert" className="error">
+            {uploadErrorText(upload.error)}
+          </p>
+        )}
         <button type="submit" disabled={upload.isPending}>
           Upload
         </button>

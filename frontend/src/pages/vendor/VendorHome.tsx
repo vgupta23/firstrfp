@@ -74,9 +74,18 @@ export function VendorHome() {
                 </td>
                 <td>{formatLocal(r.updatedAt)}</td>
                 <td>
-                  <Link to={`/vendor/rfis/${encodeURIComponent(r.rfiId)}`} aria-label={`${r.rfiStatus === 'CLOSED' ? 'View' : 'Edit'} response for ${r.rfiNumber}`}>
-                    {r.rfiStatus === 'CLOSED' ? 'View response' : 'Edit response'}
-                  </Link>
+                  {(() => {
+                    // Editing needs a QUALIFIED vendor and a still-open RFI; everything else is read-only history.
+                    const edit = r.rfiStatus === 'PUBLISHED' && profile.data?.status === 'QUALIFIED';
+                    return (
+                      <Link
+                        to={`/vendor/${edit ? 'rfis' : 'responses'}/${encodeURIComponent(r.rfiId)}`}
+                        aria-label={`${edit ? 'Edit' : 'View'} response for ${r.rfiNumber}`}
+                      >
+                        {edit ? 'Edit response' : 'View response'}
+                      </Link>
+                    );
+                  })()}
                 </td>
               </tr>
             ))}

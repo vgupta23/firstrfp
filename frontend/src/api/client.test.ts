@@ -53,6 +53,20 @@ describe('api()', () => {
     expect(err).toMatchObject({ status: 422, message: 'bad input' });
   });
 
+  it('uses the curated message of the backend error body and marks it curated', async () => {
+    fetchMock.mockResolvedValue(
+      json(409, { status: 409, error: 'Conflict', message: 'This RFI is closed', path: '/api/x' }),
+    );
+    const err = await api('/api/x').catch((e: unknown) => e);
+    expect(err).toMatchObject({ status: 409, message: 'This RFI is closed', curated: true });
+  });
+
+  it('falls back to the reason phrase (not curated) when the body has no message', async () => {
+    fetchMock.mockResolvedValue(json(400, { status: 400, error: 'Bad Request', path: '/api/x' }));
+    const err = await api('/api/x').catch((e: unknown) => e);
+    expect(err).toMatchObject({ status: 400, message: 'Bad Request', curated: false });
+  });
+
   it('triggers login on 401', async () => {
     fetchMock.mockResolvedValue(new Response('', { status: 401 }));
     await expect(api('/api/x')).rejects.toMatchObject({ status: 401 });
