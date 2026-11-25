@@ -151,11 +151,14 @@ class RfiEditTest extends AbstractIntegrationTest {
         assertThat(s.at("/pages/0/elements/0/title").asText()).isEqualTo("T bq1");
         assertThat(audit.history("RFI", id)).extracting("action").contains("RFI_QUESTIONS_ADDED");
 
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/bank/" + b1).with(legal()))
+                .andExpect(status().isNoContent());
         mvc.perform(put("/api/bank/" + b1).with(legal()).contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("category", "c", "tags", List.of(),
                                 "questionJson", "{\"type\":\"text\",\"name\":\"bq1\",\"title\":\"CHANGED\"}"))))
-                .andExpect(status().isOk());
+                .andExpect(status().isNotFound());
         assertThat(stored(id).at("/pages/0/elements/0/title").asText()).isEqualTo("T bq1");
+        assertThat(rfis.findById(id).orElseThrow().getSurveyJson()).doesNotContain(b1).doesNotContain("CHANGED");
     }
 
     @Test
@@ -248,5 +251,54 @@ class RfiEditTest extends AbstractIntegrationTest {
         mvc.perform(post("/api/rfis/" + id + "/promote-question").with(sme())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"questionName\":\"nope\"}"))
                 .andExpect(status().isNotFound());
+    }
+
+    private static final String ROOT = "{\"elements\":[" + q("r1") + "," + q("r2") + "]}";
+
+    @Test
+    void rootElements_duplicateName_400() throws Exception {
+        UUID id = newRfi();
+        putSurvey(id, sme(), "{\"elements\":[" + q("d") + "," + q("d") + "]}").andExpect(status().isBadRequest());
+        putSurvey(id, sme(), "{\"pages\":[{\"name\":\"p\",\"elements\":[" + q("d") + "]}],\"elements\":[" + q("d") + "]}")
+                .andExpect(status().isBadRequest());
+        putSurvey(id, sme(), "{\"elements\":[{\"type\":\"paneldynamic\",\"name\":\"pd\",\"templateElements\":["
+                + q("d") + "]}," + q("d") + "]}").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void addBankQuestion_toRootElementsSurvey_appendsThere() throws Exception {
+        UUID id = newRfi();
+        putSurvey(id, sme(), ROOT).andExpect(status().isOk());
+        addQs(id, sme(), List.of(bankItem("r3"))).andExpect(status().isOk());
+        JsonNode s = stored(id);
+        assertThat(s.has("pages")).isFalse();
+        assertThat(s.get("elements")).hasSize(3);
+        assertThat(s.at("/elements/2/name").asText()).isEqualTo("r3");
+        addQs(id, sme(), List.of(bankItem("r1"))).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void promote_findsRootLevelQuestion() throws Exception {
+        UUID id = newRfi();
+        putSurvey(id, sme(), ROOT).andExpect(status().isOk());
+        mvc.perform(post("/api/rfis/" + id + "/promote-question").with(sme()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"questionName\":\"r2\"}"))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void promote_permissions() throws Exception {
+        UUID id = newRfi();
+        putSurvey(id, sme(), survey("pp")).andExpect(status().isOk());
+        String body = "{\"questionName\":\"pp\"}";
+        mvc.perform(post("/api/rfis/" + id + "/promote-question").with(otherSme()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/rfis/" + id + "/promote-question").with(as("sub-edit-admin", "admin_role"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/rfis/" + id + "/promote-question").with(sme()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/rfis/" + id + "/promote-question").with(legal()).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
     }
 }

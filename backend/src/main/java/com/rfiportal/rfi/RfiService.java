@@ -80,16 +80,23 @@ public class RfiService {
         }
         ObjectNode survey = (ObjectNode) parseObject(rfi.getSurveyJson(), "stored survey");
         JsonNode pagesNode = survey.get("pages");
-        ArrayNode pages = pagesNode != null && pagesNode.isArray() ? (ArrayNode) pagesNode : survey.putArray("pages");
-        ObjectNode last;
-        if (pages.isEmpty() || !pages.get(pages.size() - 1).isObject()) {
-            last = pages.addObject();
-            last.put("name", "page1");
+        JsonNode rootElements = survey.get("elements");
+        boolean hasPages = pagesNode != null && pagesNode.isArray() && !pagesNode.isEmpty();
+        ArrayNode elements;
+        if (!hasPages && rootElements != null && rootElements.isArray()) {
+            elements = (ArrayNode) rootElements;
         } else {
-            last = (ObjectNode) pages.get(pages.size() - 1);
+            ArrayNode pages = pagesNode != null && pagesNode.isArray() ? (ArrayNode) pagesNode : survey.putArray("pages");
+            ObjectNode last;
+            if (pages.isEmpty() || !pages.get(pages.size() - 1).isObject()) {
+                last = pages.addObject();
+                last.put("name", "page1");
+            } else {
+                last = (ObjectNode) pages.get(pages.size() - 1);
+            }
+            JsonNode elementsNode = last.get("elements");
+            elements = elementsNode != null && elementsNode.isArray() ? (ArrayNode) elementsNode : last.putArray("elements");
         }
-        JsonNode elementsNode = last.get("elements");
-        ArrayNode elements = elementsNode != null && elementsNode.isArray() ? (ArrayNode) elementsNode : last.putArray("elements");
         List<String> added = new java.util.ArrayList<>();
         for (UUID itemId : bankItemIds) {
             QuestionBankItem item = bank.findActive(itemId);
@@ -114,6 +121,7 @@ public class RfiService {
     @Transactional
     public QuestionBankItem promoteQuestion(CurrentUser me, UUID rfiId, String questionName, String category, List<String> tags) {
         Rfi rfi = rfis.findById(rfiId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "RFI not found"));
+        requireLegalOrOwner(me, rfi);
         JsonNode question = findQuestion(parseObject(rfi.getSurveyJson(), "stored survey"), questionName);
         if (question == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Question not found in RFI");
@@ -129,11 +137,8 @@ public class RfiService {
     /** Loads the RFI under a row lock and enforces who may edit it in its current state. */
     private Rfi lockEditable(CurrentUser me, UUID rfiId) {
         Rfi rfi = rfis.findForUpdate(rfiId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "RFI not found"));
+        requireLegalOrOwner(me, rfi);
         boolean legal = me.has("legal_role");
-        boolean owner = me.has("sme_role") && rfi.getCreatedBy().equals(me.userId());
-        if (!legal && !owner) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed to edit this RFI");
-        }
         RfiStatus st = rfi.getStatus();
         boolean allowed = switch (st) {
             case DRAFT, APPROVED -> true;
@@ -146,10 +151,18 @@ public class RfiService {
         return rfi;
     }
 
+    private static void requireLegalOrOwner(CurrentUser me, Rfi rfi) {
+        boolean legal = me.has("legal_role");
+        boolean owner = me.has("sme_role") && rfi.getCreatedBy().equals(me.userId());
+        if (!legal && !owner) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed to access this RFI");
+        }
+    }
+
     private void reopenIfApproved(CurrentUser me, Rfi rfi) {
         if (rfi.getStatus() == RfiStatus.APPROVED) {
             rfi.changeStatus(RfiStatus.LEGAL_REVIEW);
-            audit.record("RFI", rfi.getId(), "RFI_REOPENED_TO_LEGAL_REVIEW", me.userId(), Map.of("from", "APPROVED"));
+            audit.record("RFI", rfi.getId(), "RFI_REOPENED_TO_LEGAL_REVIEW", me.userId(), Map.of("from", "APPROVED", "to", "LEGAL_REVIEW"));
         }
     }
 
@@ -171,6 +184,7 @@ public class RfiService {
     private static void assertUniqueNames(JsonNode survey) {
         Set<String> seen = new HashSet<>();
         collectNames(survey.get("pages"), seen);
+        collectNames(survey.get("elements"), seen);
     }
 
     private static void collectNames(JsonNode elements, Set<String> seen) {
@@ -183,11 +197,13 @@ public class RfiService {
                 throw bad("Duplicate question name: " + name.asText());
             }
             collectNames(e.get("elements"), seen);
+            collectNames(e.get("templateElements"), seen);
         }
     }
 
     private static JsonNode findQuestion(JsonNode survey, String name) {
-        return findIn(survey.get("pages"), name);
+        JsonNode found = findIn(survey.get("pages"), name);
+        return found != null ? found : findIn(survey.get("elements"), name);
     }
 
     private static JsonNode findIn(JsonNode elements, String name) {
@@ -199,6 +215,9 @@ public class RfiService {
                 return e;
             }
             JsonNode inner = findIn(e.get("elements"), name);
+            if (inner == null) {
+                inner = findIn(e.get("templateElements"), name);
+            }
             if (inner != null) {
                 return inner;
             }

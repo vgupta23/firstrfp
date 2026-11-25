@@ -62,7 +62,7 @@ public class RfiController {
 
     @PostMapping("/{id}/promote-question")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('SME_ROLE','LEGAL_ROLE','ADMIN_ROLE')")
+    @PreAuthorize("hasAnyRole('SME_ROLE','LEGAL_ROLE')")
     public QuestionResponse promote(CurrentUser me, @PathVariable UUID id, @Valid @RequestBody PromoteRequest req) {
         return QuestionResponse.from(service.promoteQuestion(me, id, req.questionName(), req.category(), req.tags()));
     }
