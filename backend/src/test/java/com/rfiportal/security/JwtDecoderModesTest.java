@@ -134,4 +134,21 @@ class JwtDecoderModesTest {
         JwtDecoder d = SecurityConfig.jwtDecoder(base + "/realms/rfi", "  ", List.of("rfi-portal-spa"));
         assertThat(d.decode(token(base + "/realms/rfi", "rfi-portal-spa", JWSAlgorithm.RS256))).isNotNull();
     }
+
+    @Test
+    void rejectsHs256SignedWithPublicKeyBytes_andAlgNone() throws Exception {
+        byte[] secret = java.util.Arrays.copyOf(key.toRSAPublicKey().getEncoded(), 64);
+        for (String issuer : new String[] {EXTERNAL_ISSUER, base + "/realms/rfi"}) {
+            JWTClaimsSet c = new JWTClaimsSet.Builder().subject("u").issuer(issuer).claim("azp", "rfi-portal-spa")
+                    .expirationTime(Date.from(Instant.now().plusSeconds(300))).build();
+            SignedJWT hs = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.HS256).keyID("k1").build(), c);
+            hs.sign(new com.nimbusds.jose.crypto.MACSigner(secret));
+            java.util.Base64.Encoder enc = java.util.Base64.getUrlEncoder().withoutPadding();
+            String none = enc.encodeToString("{\"alg\":\"none\"}".getBytes(StandardCharsets.UTF_8)) + "."
+                    + enc.encodeToString(c.toString().getBytes(StandardCharsets.UTF_8)) + ".";
+            JwtDecoder d = issuer.equals(EXTERNAL_ISSUER) ? jwkMode() : discoveryMode();
+            assertThat(rejected(d, hs.serialize())).as("HS256 " + issuer).isTrue();
+            assertThat(rejected(d, none)).as("none " + issuer).isTrue();
+        }
+    }
 }

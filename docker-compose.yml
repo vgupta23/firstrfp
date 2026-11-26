@@ -18,7 +18,7 @@ services:
       retries: 10
 
   keycloak:
-    image: quay.io/keycloak/keycloak:24.0
+    image: quay.io/keycloak/keycloak:24.0.5
     command: ["start-dev", "--import-realm"]
     environment:
       KEYCLOAK_ADMIN: admin
@@ -27,11 +27,12 @@ services:
       # container reaches Keycloak at http://keycloak:8080 (token iss stays http://localhost:8180/realms/rfi).
       KC_HTTP_ENABLED: "true"
       KC_HOSTNAME_URL: http://localhost:8180
-      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      # lets backchannel requests (backend -> keycloak:8080) work with the frontend hostname fixed above
+      KC_HOSTNAME_STRICT_BACKCHANNEL: "false"
       KC_HOSTNAME_STRICT: "false"
       KC_HEALTH_ENABLED: "true"
     ports:
-      - "8180:8080"
+      - "127.0.0.1:8180:8080"
     volumes:
       - ./keycloak/rfi-realm.json:/opt/keycloak/data/import/rfi-realm.json:ro
     depends_on:
@@ -45,10 +46,10 @@ services:
       start_period: 40s
 
   mailpit:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.34.0
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
   # Virus scanner for every upload. On first boot freshclam downloads the signature database (a few minutes); until the
   # healthcheck passes, uploads are refused with 503 (the backend fails closed).
@@ -107,6 +108,8 @@ services:
       RFI_CLAMAV_PORT: "3310"
       RFI_STORAGE_DIR: /data/uploads
       SERVER_FORWARD_HEADERS_STRATEGY: native
+      # only the docker bridge range (nginx) may set the client IP via X-Forwarded-For; nginx overwrites the header
+      SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES: ${RFI_TRUSTED_PROXIES:-172\.(1[6-9]|2[0-9]|3[0-1])\.\d{1,3}\.\d{1,3}}
     volumes:
       - uploads:/data/uploads
     # not published: the API is reachable only through the frontend's nginx (/api/)
@@ -127,7 +130,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "5173:8080"
+      - "127.0.0.1:5173:8080"
 
 volumes:
   uploads:

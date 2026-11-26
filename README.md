@@ -18,7 +18,7 @@ Runs the whole stack (Postgres, Keycloak, Mailpit, ClamAV, backend, frontend) in
 deployment, not production-ready** (see the end of this section).
 
 Prerequisites: Docker Desktop (Compose v2) with about 6 GB of memory available (ClamAV alone is limited to 3 GB), and
-`openssl` on the host for the script below. Free host ports: 5173, 8180, 8025, 1025, 5432, 3310.
+`openssl` on the host for the script below. Free host ports: 5173, 8180, 8025, 1025, 5432, 3310. All published ports are bound to 127.0.0.1 only (reachable from this machine, not from the LAN): Mailpit and the Keycloak admin console (`REDACTED` / `REDACTED`) must never be exposed to a network.
 
     scripts/gen-env.sh                                   # writes .env (gitignored): random RFI_CRYPTO_KEY and Postgres password
     docker compose -p rfi-portal --profile app up --build -d
@@ -27,9 +27,9 @@ Prerequisites: Docker Desktop (Compose v2) with about 6 GB of memory available (
 
 | What | URL / port |
 | --- | --- |
-| The app (SPA + `/api/` proxied to the backend, same origin) | http://localhost:5173 |
-| Keycloak (admin console `REDACTED` / `REDACTED`; realm `rfi`) | http://localhost:8180 |
-| Mailpit web UI / SMTP | http://localhost:8025 / 1025 |
+| The app (SPA + `/api/` proxied to the backend, same origin; 127.0.0.1 only) | http://localhost:5173 |
+| Keycloak (admin console `REDACTED` / `REDACTED`; realm `rfi`; 127.0.0.1 only) | http://localhost:8180 |
+| Mailpit web UI / SMTP (127.0.0.1 only) | http://localhost:8025 / 1025 |
 | Postgres (127.0.0.1 only) | 5432 |
 | ClamAV (127.0.0.1 only) | 3310 |
 | Backend API | not published; reachable only through http://localhost:5173/api/ |
@@ -38,11 +38,16 @@ Seeded users (password `REDACTED`): `vendor`, `sme`, `legal`, `admin`. `sme`, `l
 (**dev-only** public secret, base32 `REDACTED-SECRET`): add it to an authenticator app, or run
 `oathtool --totp -b REDACTED-SECRET`.
 
+Rate limiting: nginx overwrites `X-Forwarded-For` with the connecting address (client-supplied values are never
+forwarded) and the backend trusts forwarded headers only from the Docker bridge range (`RFI_TRUSTED_PROXIES`, default
+`172.16.0.0/12`). Docker Desktop NATs host and LAN clients to one gateway IP, so in this dev deployment the per-IP limiter
+(e.g. public vendor registration) behaves as one global bucket. It is in memory: restart the backend to reset it.
+
 Registering a new vendor: use "Register" on the login page; the "set your password" email arrives in Mailpit
 (http://localhost:8025), and its link points at Keycloak on http://localhost:8180.
 
-How tokens work across the container network: the browser sees Keycloak at `http://localhost:8180` (`KC_HOSTNAME_URL`,
-so the token `iss` is `http://localhost:8180/realms/rfi`), while the backend fetches signing keys from
+How tokens work across the container network: the browser sees Keycloak at `http://localhost:8180` (`KC_HOSTNAME_URL`
+with `KC_HOSTNAME_STRICT_BACKCHANNEL=false`, so the token `iss` is `http://localhost:8180/realms/rfi`), while the backend fetches signing keys from
 `http://keycloak:8080` (`KEYCLOAK_JWK_SET_URI`) and still requires `iss` to equal `KEYCLOAK_ISSUER_URI`. The backend's
 Keycloak admin client uses the internal URL (`KEYCLOAK_ADMIN_BASE_URL`).
 

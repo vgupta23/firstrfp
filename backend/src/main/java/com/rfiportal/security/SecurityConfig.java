@@ -26,6 +26,8 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.RestTemplate;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
@@ -99,6 +101,14 @@ public class SecurityConfig {
         return new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer), azp);
     }
 
+    /** Short timeouts for key/discovery fetches: a hung identity provider must not pin request threads. */
+    static RestTemplate restOperations() {
+        SimpleClientHttpRequestFactory f = new SimpleClientHttpRequestFactory();
+        f.setConnectTimeout(2000);
+        f.setReadTimeout(5000);
+        return new RestTemplate(f);
+    }
+
     /**
      * Token decoder. Two modes, both pinned to RS256 and both validating iss (the EXTERNAL issuer, as the browser sees
      * it), timestamps and azp:
@@ -116,7 +126,7 @@ public class SecurityConfig {
         OAuth2TokenValidator<Jwt> validator = tokenValidator(issuer, Set.copyOf(allowedAzp));
         if (jwkSetUri != null && !jwkSetUri.isBlank()) {
             NimbusJwtDecoder d = NimbusJwtDecoder.withJwkSetUri(jwkSetUri.strip())
-                    .jwsAlgorithm(SignatureAlgorithm.RS256).build();
+                    .jwsAlgorithm(SignatureAlgorithm.RS256).restOperations(restOperations()).build();
             d.setJwtValidator(validator);
             return d;
         }
@@ -126,7 +136,8 @@ public class SecurityConfig {
             if (d == null) {
                 NimbusJwtDecoder built;
                 try {
-                    built = NimbusJwtDecoder.withIssuerLocation(issuer).jwsAlgorithm(SignatureAlgorithm.RS256).build();
+                    built = NimbusJwtDecoder.withIssuerLocation(issuer).jwsAlgorithm(SignatureAlgorithm.RS256)
+                            .restOperations(restOperations()).build();
                 } catch (RuntimeException e) {
                     throw new JwtException("The identity provider is unavailable", e);
                 }
