@@ -1,6 +1,6 @@
 package com.rfiportal.rfi;
 
-import com.rfiportal.notify.DomainEvents.DeadlineReminder;
+import com.rfiportal.notify.DomainEvents.DeadlineReminders;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -8,10 +8,8 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -37,29 +35,19 @@ public class RfiDeadlineJob {
     private final RfiRepository rfis;
     private final ApplicationEventPublisher events;
     private final Clock clock;
-    private final boolean enabled;
     private final TransactionTemplate outer;
     private final TransactionTemplate perRfi;
 
     public RfiDeadlineJob(JdbcTemplate jdbc, RfiWorkflowService workflow, RfiRepository rfis,
-            ApplicationEventPublisher events, Clock clock, PlatformTransactionManager tm,
-            @Value("${rfi.deadline.enabled:true}") boolean enabled) {
+            ApplicationEventPublisher events, Clock clock, PlatformTransactionManager tm) {
         this.jdbc = jdbc;
         this.workflow = workflow;
         this.rfis = rfis;
         this.events = events;
         this.clock = clock;
-        this.enabled = enabled;
         this.outer = new TransactionTemplate(tm);
         this.perRfi = new TransactionTemplate(tm);
         this.perRfi.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-    }
-
-    @Scheduled(fixedDelayString = "${rfi.deadline.job-interval:60s}")
-    void scheduled() {
-        if (enabled) {
-            run();
-        }
     }
 
     public void run() {
@@ -116,16 +104,17 @@ public class RfiDeadlineJob {
             return;
         }
         String kind = rfi.getCloseAt().isAfter(now.plus(ONE_DAY)) ? "3D" : "1D";
-        List<UUID> vendorIds = jdbc.queryForList(
-                "select v.id from vendors v where v.status = 'QUALIFIED' and not exists (select 1 from rfi_responses r "
-                        + "where r.rfi_id = ? and r.vendor_id = v.id and r.status = 'SUBMITTED') order by v.id",
-                UUID.class, rfiId);
-        for (UUID vendorId : vendorIds) {
-            int inserted = jdbc.update("insert into reminder_log (rfi_id, vendor_id, kind, sent_at) values (?,?,?,?) "
-                    + "on conflict do nothing", rfiId, vendorId, kind, java.sql.Timestamp.from(now));
-            if (inserted == 1) {
-                events.publishEvent(new DeadlineReminder(rfiId, vendorId, kind));
-            }
+        // Vendors who have no SUBMITTED response: DRAFT and WITHDRAWN responses still count as "no response yet",
+        // so those vendors keep getting reminders. One statement inserts the log rows and returns only the vendors
+        // that really got a new row, so each (rfi, vendor, kind) is reminded once even across concurrent runs.
+        List<UUID> inserted = jdbc.queryForList(
+                "insert into reminder_log (rfi_id, vendor_id, kind, sent_at) "
+                        + "select ?::uuid, v.id, ?::varchar, ?::timestamptz from vendors v where v.status = 'QUALIFIED' "
+                        + "and not exists (select 1 from rfi_responses r where r.rfi_id = ?::uuid and r.vendor_id = v.id "
+                        + "and r.status = 'SUBMITTED') on conflict do nothing returning vendor_id",
+                UUID.class, rfiId, kind, java.sql.Timestamp.from(now), rfiId);
+        if (!inserted.isEmpty()) {
+            events.publishEvent(new DeadlineReminders(rfiId, kind, List.copyOf(inserted)));
         }
     }
 }

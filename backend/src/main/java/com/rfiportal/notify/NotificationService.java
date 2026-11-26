@@ -1,7 +1,7 @@
 package com.rfiportal.notify;
 
 import com.rfiportal.keycloak.KeycloakAdminClient;
-import com.rfiportal.notify.DomainEvents.DeadlineReminder;
+import com.rfiportal.notify.DomainEvents.DeadlineReminders;
 import com.rfiportal.notify.DomainEvents.ResponseReceived;
 import com.rfiportal.notify.DomainEvents.RfiApproved;
 import com.rfiportal.notify.DomainEvents.RfiClosed;
@@ -13,6 +13,7 @@ import com.rfiportal.notify.DomainEvents.VendorRejected;
 import com.rfiportal.notify.EmailTemplates.Email;
 import com.rfiportal.notify.EmailTemplates.RfiRef;
 import com.rfiportal.rfi.Rfi;
+import com.rfiportal.rfi.ReminderLogRepository;
 import com.rfiportal.rfi.RfiRepository;
 import com.rfiportal.user.UserAccount;
 import com.rfiportal.user.UserRepository;
@@ -60,13 +61,14 @@ public class NotificationService {
     private final VendorRepository vendors;
     private final UserRepository users;
     private final JdbcTemplate jdbc;
+    private final ReminderLogRepository reminderLog;
     private final String baseUrl;
     private final String from;
     private final Executor executor;
     private final ThreadPoolTaskExecutor pool;
 
     public NotificationService(JavaMailSender mailSender, KeycloakAdminClient keycloak, RfiRepository rfis,
-            VendorRepository vendors, UserRepository users, JdbcTemplate jdbc,
+            VendorRepository vendors, UserRepository users, JdbcTemplate jdbc, ReminderLogRepository reminderLog,
             @Value("${rfi.public-base-url:http://localhost:5173}") String baseUrl,
             @Value("${rfi.notify.from:no-reply@rfi-portal.local}") String from,
             @Value("${rfi.notify.async:true}") boolean async,
@@ -78,6 +80,7 @@ public class NotificationService {
         this.vendors = vendors;
         this.users = users;
         this.jdbc = jdbc;
+        this.reminderLog = reminderLog;
         this.baseUrl = baseUrl;
         this.from = from;
         if (async) {
@@ -133,17 +136,27 @@ public class NotificationService {
                         + "and r.rfi_id = ? and r.status = 'SUBMITTED')", rfi.getId())));
     }
 
+    /**
+     * One batch per (RFI, kind). If the executor rejects the work the reminders would otherwise be lost (their
+     * reminder_log rows already say "sent"), so those rows are deleted and the next job run retries them.
+     */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void on(DeadlineReminder e) {
-        dispatch("DeadlineReminder", e.rfiId(), () -> {
+    public void on(DeadlineReminders e) {
+        dispatch("DeadlineReminders", e.rfiId(), () -> {
             Rfi rfi = rfis.findById(e.rfiId()).orElseThrow(() -> new IllegalStateException("RFI not found"));
-            Vendor v = vendors.findById(e.vendorId()).orElseThrow(() -> new IllegalStateException("Vendor not found"));
             if (rfi.getCloseAt() == null) {
                 throw new IllegalStateException("RFI has no deadline");
             }
             RfiRef ref = new RfiRef(rfi.getId(), rfi.getRfiNumber(), rfi.getTitle(), null);
-            List<String> to = users.findById(v.getUserId()).map(UserAccount::getEmail).map(List::of).orElse(List.of());
-            return new Outgoing(EmailTemplates.deadlineReminder(ref, rfi.getCloseAt(), "1D".equals(e.kind()) ? 1 : 3, baseUrl), to);
+            return new Outgoing(EmailTemplates.deadlineReminder(ref, rfi.getCloseAt(), "1D".equals(e.kind()) ? 1 : 3, baseUrl),
+                    vendorUserEmails(e.vendorIds()));
+        }, () -> {
+            try {
+                reminderLog.delete(e.rfiId(), e.kind(), e.vendorIds());
+            } catch (RuntimeException ex) {
+                log.error("Notification DeadlineReminders for {} could not be rolled back ({})", e.rfiId(),
+                        ex.getClass().getSimpleName());
+            }
         });
     }
 
@@ -173,11 +186,25 @@ public class NotificationService {
     private interface Recipients { Collection<String> find(Rfi rfi); }
 
     private void dispatch(String eventType, UUID id, Supplier<Outgoing> work) {
+        dispatch(eventType, id, work, () -> {});
+    }
+
+    private void dispatch(String eventType, UUID id, Supplier<Outgoing> work, Runnable onRejected) {
         try {
             executor.execute(() -> deliver(eventType, id, work));
         } catch (RuntimeException e) { // e.g. RejectedExecutionException when the queue is full
             log.error("Notification {} for {} was not scheduled ({})", eventType, id, e.getClass().getSimpleName());
+            onRejected.run();
         }
+    }
+
+    private List<String> vendorUserEmails(Collection<UUID> vendorIds) {
+        return jdbc.query(con -> {
+            var ps = con.prepareStatement("select u.email from vendors v join users u on u.id = v.user_id "
+                    + "where v.id = any (?)");
+            ps.setArray(1, con.createArrayOf("uuid", vendorIds.toArray()));
+            return ps;
+        }, (rs, i) -> rs.getString(1));
     }
 
     private void deliver(String eventType, UUID id, Supplier<Outgoing> work) {

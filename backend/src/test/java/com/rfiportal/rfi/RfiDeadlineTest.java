@@ -8,7 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.rfiportal.audit.AuditLog;
 import com.rfiportal.audit.AuditService;
-import com.rfiportal.notify.DomainEvents.DeadlineReminder;
+import com.rfiportal.notify.DomainEvents.DeadlineReminders;
 import com.rfiportal.notify.DomainEvents.RfiClosed;
 import com.rfiportal.notify.RecordingMailSender;
 import java.sql.Connection;
@@ -39,6 +39,7 @@ class RfiDeadlineTest extends WorkflowTestSupport {
     @Autowired ApplicationEvents events;
     @Autowired RecordingMailSender mail;
     @Autowired DataSource dataSource;
+    @Autowired com.rfiportal.notify.NotificationService notifications;
 
     @BeforeEach
     void reset() { mail.reset(); }
@@ -98,8 +99,9 @@ class RfiDeadlineTest extends WorkflowTestSupport {
     }
 
     private long remindersFor(UUID rfi, UUID vendor, String kind) {
-        return events.stream(DeadlineReminder.class)
-                .filter(e -> e.rfiId().equals(rfi) && e.vendorId().equals(vendor) && e.kind().equals(kind)).count();
+        return events.stream(DeadlineReminders.class)
+                .filter(e -> e.rfiId().equals(rfi) && e.kind().equals(kind))
+                .flatMap(e -> e.vendorIds().stream()).filter(vendor::equals).count();
     }
 
     private String email(TestVendor v) { return users.findById(v.userId()).orElseThrow().getEmail(); }
@@ -342,5 +344,69 @@ class RfiDeadlineTest extends WorkflowTestSupport {
         assertThat(remindersFor(id, draftOnly.vendorId(), "3D")).isEqualTo(1);
         assertThat(mail.recipients()).contains(email(waiting), email(draftOnly))
                 .doesNotContain(email(done), email(registered), email(rejected));
+    }
+
+    // ---- batching and retryable dispatch loss
+
+    private void insertQualifiedVendors(String prefix, int n) {
+        for (int i = 0; i < n; i++) {
+            UUID user = UUID.randomUUID();
+            jdbc.update("insert into users (id, keycloak_sub, email) values (?,?,?)", user, prefix + i, prefix + i + "@bulk.example");
+            jdbc.update("insert into vendors (id, user_id, company_name, contact_email, status) values (?,?,?,?,'QUALIFIED')",
+                    UUID.randomUUID(), user, "Bulk " + i, prefix + i + "@bulk.example");
+        }
+    }
+
+    @Test
+    void manyVendors_oneEvent_oneMailEach_andRerunSendsNothingMore() throws Exception {
+        Instant close = uniqueClose();
+        UUID id = published(close);
+        String prefix = "bulk-" + UUID.randomUUID() + "-";
+        insertQualifiedVendors(prefix, 250);
+        mail.reset();
+
+        job.run(at(close.minus(Duration.ofDays(2))));
+        job.run(at(close.minus(Duration.ofDays(2)).plusSeconds(60)));
+
+        assertThat(events.stream(DeadlineReminders.class).filter(e -> e.rfiId().equals(id))).hasSize(1);
+        for (int i = 0; i < 250; i++) {
+            assertThat(mail.sentTo(prefix + i + "@bulk.example")).as("mail %d", i).hasSize(1);
+        }
+    }
+
+    @Test
+    void rejectedDispatch_removesLogRows_andNextRunResends() throws Exception {
+        Instant close = uniqueClose();
+        UUID id = published(close);
+        TestVendor v = qualified();
+        mail.reset();
+
+        Object original = org.springframework.test.util.ReflectionTestUtils.getField(notifications, "executor");
+        org.springframework.test.util.ReflectionTestUtils.setField(notifications, "executor",
+                (java.util.concurrent.Executor) r -> { throw new java.util.concurrent.RejectedExecutionException("full"); });
+        ch.qos.logback.classic.Logger logger =
+                (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(com.rfiportal.notify.NotificationService.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> logs =
+                new ch.qos.logback.core.read.ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        logger.setAdditive(false);
+        try {
+            job.run(at(close.minus(Duration.ofDays(2))));
+        } finally {
+            logger.detachAppender(logs);
+            logger.setAdditive(true);
+            org.springframework.test.util.ReflectionTestUtils.setField(notifications, "executor", original);
+        }
+        // (earlier tests' RFIs also get auto-closed at this simulated time; only this RFI's reminders are asserted)
+        assertThat(logs.list).filteredOn(l -> l.getFormattedMessage().contains("DeadlineReminders"))
+                .singleElement().satisfies(l -> assertThat(l.getFormattedMessage()).contains(id.toString()));
+        assertThat(logRows(id)).isZero();
+        assertThat(mail.sentTo(email(v))).isEmpty();
+
+        job.run(at(close.minus(Duration.ofDays(2)).plusSeconds(60)));
+        job.run(at(close.minus(Duration.ofDays(2)).plusSeconds(120)));
+        assertThat(mail.sentTo(email(v))).hasSize(1);
+        assertThat(logRows(id)).isPositive();
     }
 }
