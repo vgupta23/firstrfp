@@ -21,6 +21,7 @@ import { QuestionBankPicker } from '../components/QuestionBankPicker';
 import { AuditTimeline } from '../components/AuditTimeline';
 import { AttachmentsPanel } from '../components/AttachmentsPanel';
 import { AddendumPanel } from '../components/AddendumPanel';
+import { ClarificationsPanel } from '../components/ClarificationsPanel';
 import { hasResponses, StatusBadge } from '../components/StatusBadge';
 import { collectQuestions, parseObject } from '../components/surveyJson';
 import { formatLocal, fromLocalInput, toLocalInput } from '../components/formatDate';
@@ -300,6 +301,10 @@ export function RfiBuilder() {
 
       {(s === 'PUBLISHED' || s === 'CLOSED') && (
         <AddendumPanel rfiId={id} rfiStatus={s} isOwner={isOwner} isLegal={isLegal} />
+      )}
+
+      {(s === 'PUBLISHED' || s === 'CLOSED') && (
+        <ClarificationsPanel rfiId={id} rfiStatus={s} isOwner={isOwner} isLegal={isLegal} />
       )}
 
       <AuditTimeline rfiId={id} />

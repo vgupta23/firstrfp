@@ -10,6 +10,7 @@ import type { Rfi, RfiStatus } from '../api/rfis';
 import * as rfisApi from '../api/rfis';
 import * as attachmentsApi from '../api/attachments';
 import * as addendaApi from '../api/addenda';
+import * as clarApi from '../api/clarifications';
 import { RfiBuilder } from './RfiBuilder';
 
 vi.mock('../api/rfis', async (orig) => {
@@ -40,6 +41,11 @@ vi.mock('../api/addenda', async (orig) => ({
   ...(await orig<typeof import('../api/addenda')>()),
   listAddenda: vi.fn(() => Promise.resolve([])),
   createAddendum: vi.fn(),
+}));
+
+vi.mock('../api/clarifications', async (orig) => ({
+  ...(await orig<typeof import('../api/clarifications')>()),
+  listStaffClarifications: vi.fn(() => Promise.resolve([])),
 }));
 
 vi.mock('../components/SurveyCreatorPanel', () => ({
@@ -434,5 +440,43 @@ describe('RfiBuilder attachments panel', () => {
     await loaded();
     expect(await screen.findByText('No attachments.')).toBeInTheDocument();
     expect(canUpload()).toBeNull();
+  });
+});
+
+describe('RfiBuilder clarifications panel gating', () => {
+  const answerBtn = () => screen.queryByRole('button', { name: /answer clarification/i });
+  const item = {
+    id: 'c1', rfiId: 'r1', askedByVendorId: 'v1', askedByVendorLegalName: 'Acme Ltd', questionText: 'Why?',
+    publicQuestionText: null, answerText: null, status: 'OPEN' as const, askedAt: '2026-02-01T10:00:00Z',
+    answeredAt: null, answeredBy: null, unpublishedAt: null, unpublishedBy: null,
+  };
+
+  beforeEach(() => {
+    vi.mocked(clarApi.listStaffClarifications).mockResolvedValue([item]);
+  });
+
+  it('ownerSme_seesPanelWithAnswerButton', async () => {
+    renderBuilder(['sme_role'], rfi('PUBLISHED'));
+    expect(await screen.findByRole('region', { name: 'Clarifications' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /answer clarification 1/i })).toBeInTheDocument();
+  });
+
+  it('legalAndAdmin_seeListButNoAnswerButton', async () => {
+    renderBuilder(['legal_role'], rfi('PUBLISHED'));
+    expect(await screen.findByText('Acme Ltd')).toBeInTheDocument();
+    expect(answerBtn()).toBeNull();
+  });
+
+  it('otherSme_noAnswerButton', async () => {
+    renderBuilder(['sme_role'], rfi('PUBLISHED'), 'someone-else');
+    expect(await screen.findByText('Acme Ltd')).toBeInTheDocument();
+    expect(answerBtn()).toBeNull();
+  });
+
+  it('draftRfi_hasNoClarificationsPanel', async () => {
+    renderBuilder(['sme_role'], rfi('DRAFT'));
+    await loaded();
+    expect(screen.queryByRole('region', { name: 'Clarifications' })).toBeNull();
+    expect(clarApi.listStaffClarifications).not.toHaveBeenCalled();
   });
 });

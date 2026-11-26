@@ -41,6 +41,11 @@ vi.mock('../../api/addenda', async (orig) => ({
   listVendorAddenda: vi.fn(() => Promise.resolve([])),
 }));
 
+vi.mock('../../api/clarifications', async (orig) => ({
+  ...(await orig<typeof import('../../api/clarifications')>()),
+  // the section hides itself on error, which keeps the survey's textbox the only one on the page
+  listVendorClarifications: vi.fn(() => Promise.reject(new Error('not under test'))),
+}));
 vi.mock('../../components/saveBlob', () => ({ saveBlob: vi.fn() }));
 
 const EVIL = '<img src=x onerror=alert(1)>';

@@ -19,6 +19,7 @@ import { formatLocal } from '../../components/formatDate';
 import { parseObject } from '../../components/surveyJson';
 import { AttachmentsPanel } from '../../components/AttachmentsPanel';
 import { VendorAddenda } from '../../components/AddendumPanel';
+import { VendorClarificationsSection } from '../../components/ClarificationsPanel';
 
 const loadSurvey = () => import('../../components/SurveyRespond');
 
@@ -135,6 +136,7 @@ export function VendorRespond() {
       {r.description && <p>{r.description}</p>}
       <AttachmentsPanel rfiId={id} canEdit={false} />
       <VendorAddenda rfiId={id} closeAt={r.closeAt} />
+      <VendorClarificationsSection rfiId={id} readOnly={readOnly} />
       {readOnly && (
         <p className="banner">
           {r.status === 'CLOSED' || closedMeanwhile
