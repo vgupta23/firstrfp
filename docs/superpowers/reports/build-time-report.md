@@ -1,6 +1,6 @@
 # RFI Portal: Build Time Report
 
-_Generated 2026-11-26T10:59:57-06:00 by `gen_build_report.py` from git history and `task-metrics.json`._
+_Generated 2026-11-26T11:08:24-06:00 by `gen_build_report.py` from git history and `task-metrics.json`._
 
 ## Summary
 
@@ -10,7 +10,7 @@ _Generated 2026-11-26T10:59:57-06:00 by `gen_build_report.py` from git history a
 | Build wall-clock (plan commit to last task commit 2026-11-26 10:47) | 18h 54m |
 | Minus user pause(s) | 3h 17m |
 | **Build time excluding pauses** | **15h 37m** |
-| Tasks completed | 27 of 28 |
+| Tasks completed | 27 of 29 |
 | Tasks with fix rounds after review | 18 of 27 (total fix rounds: 21) |
 | Spans flagged as containing idle/sleep time (> 90 min) | T21 (2h 22m), T22 (7h 45m) |
 
@@ -48,6 +48,7 @@ Time per task = last commit of the task minus the last commit of the previous ta
 | T26 | FirstRFP branding, blue theme and light/dark mode (user request) | 4 | 1 | 11-26 10:34 | 44m 06s | - | **44m 06s** | 388 frontend |
 | T27 | Keycloak login theme (user request) | 2 | 0 | 11-26 10:47 | 12m 42s | - | **12m 42s** | 457 frontend / 451 backend / realm IT 9 |
 | T16 | End-to-end browser test (Playwright) against the deployed stack, and docs | - | - | pending | - | - | - | - |
+| T28 | Architecture diagrams and documentation (user request) | - | - | pending | - | - | - | - |
 
 ⚠ = the span is longer than 90 minutes after removing the known pause; it most likely includes time the machine was asleep or heavily loaded (for example the harness reported about 4.2 hours for the Task 22 implementer overnight). Treat those rows as upper bounds.
 
