@@ -1,6 +1,9 @@
 package com.rfiportal.notify;
 
 import com.rfiportal.keycloak.KeycloakAdminClient;
+import com.rfiportal.notify.DomainEvents.AddendumPublished;
+import com.rfiportal.notify.DomainEvents.AddendumReturned;
+import com.rfiportal.notify.DomainEvents.AddendumSubmitted;
 import com.rfiportal.notify.DomainEvents.DeadlineReminders;
 import com.rfiportal.notify.DomainEvents.ResponseSubmitted;
 import com.rfiportal.notify.DomainEvents.RfiApproved;
@@ -12,6 +15,8 @@ import com.rfiportal.notify.DomainEvents.VendorQualified;
 import com.rfiportal.notify.DomainEvents.VendorRejected;
 import com.rfiportal.notify.EmailTemplates.Email;
 import com.rfiportal.notify.EmailTemplates.RfiRef;
+import com.rfiportal.rfi.Addendum;
+import com.rfiportal.rfi.AddendumRepository;
 import com.rfiportal.rfi.Rfi;
 import com.rfiportal.rfi.ReminderLogRepository;
 import com.rfiportal.rfi.RfiRepository;
@@ -59,6 +64,7 @@ public class NotificationService {
     private final JavaMailSender mailSender;
     private final KeycloakAdminClient keycloak;
     private final RfiRepository rfis;
+    private final AddendumRepository addenda;
     private final VendorRepository vendors;
     private final UserRepository users;
     private final JdbcTemplate jdbc;
@@ -69,7 +75,7 @@ public class NotificationService {
     private final ThreadPoolTaskExecutor pool;
 
     public NotificationService(JavaMailSender mailSender, KeycloakAdminClient keycloak, RfiRepository rfis,
-            VendorRepository vendors, UserRepository users, JdbcTemplate jdbc, ReminderLogRepository reminderLog,
+            AddendumRepository addenda, VendorRepository vendors, UserRepository users, JdbcTemplate jdbc, ReminderLogRepository reminderLog,
             @Value("${rfi.public-base-url:http://localhost:5173}") String baseUrl,
             @Value("${rfi.notify.from:no-reply@rfi-portal.local}") String from,
             @Value("${rfi.notify.async:true}") boolean async,
@@ -78,6 +84,7 @@ public class NotificationService {
         this.mailSender = mailSender;
         this.keycloak = keycloak;
         this.rfis = rfis;
+        this.addenda = addenda;
         this.vendors = vendors;
         this.users = users;
         this.jdbc = jdbc;
@@ -181,6 +188,27 @@ public class NotificationService {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(AddendumSubmitted e) {
+        dispatch("AddendumSubmitted", e.addendumId(),
+                () -> forAddendum(e.rfiId(), e.addendumId(), EmailTemplates::addendumSubmitted, this::legalEmails));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(AddendumReturned e) {
+        dispatch("AddendumReturned", e.addendumId(),
+                () -> forAddendum(e.rfiId(), e.addendumId(), EmailTemplates::addendumReturned, this::creatorEmail));
+    }
+
+    /** One batch for all qualified vendors (sent per recipient), plus a note to the RFI creator. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(AddendumPublished e) {
+        dispatch("AddendumPublished", e.addendumId(), () -> forAddendum(e.rfiId(), e.addendumId(),
+                EmailTemplates::addendumPublished, rfi -> vendorEmails("v.status = 'QUALIFIED'", null)));
+        dispatch("AddendumApproved", e.addendumId(),
+                () -> forAddendum(e.rfiId(), e.addendumId(), EmailTemplates::addendumApproved, this::creatorEmail));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void on(VendorQualified e) {
         dispatch("VendorQualified", e.vendorId(), () -> forVendor(e.vendorId(), EmailTemplates::vendorQualified));
     }
@@ -195,6 +223,8 @@ public class NotificationService {
     private record Outgoing(Email email, Collection<String> recipients) {}
 
     private interface RfiTemplate { Email render(RfiRef rfi, String baseUrl); }
+
+    private interface AddendumTemplate { Email render(RfiRef rfi, EmailTemplates.AddendumRef addendum, String baseUrl); }
 
     private interface VendorTemplate { Email render(String legalName, String note, String baseUrl); }
 
@@ -256,6 +286,15 @@ public class NotificationService {
         Rfi rfi = rfis.findById(rfiId).orElseThrow(() -> new IllegalStateException("RFI not found"));
         RfiRef ref = new RfiRef(rfi.getId(), rfi.getRfiNumber(), rfi.getTitle(), rfi.getLastReturnComment());
         return new Outgoing(template.render(ref, baseUrl), recipients.find(rfi));
+    }
+
+    private Outgoing forAddendum(UUID rfiId, UUID addendumId, AddendumTemplate template, Recipients recipients) {
+        Rfi rfi = rfis.findById(rfiId).orElseThrow(() -> new IllegalStateException("RFI not found"));
+        Addendum a = addenda.findById(addendumId).orElseThrow(() -> new IllegalStateException("Addendum not found"));
+        RfiRef ref = new RfiRef(rfi.getId(), rfi.getRfiNumber(), rfi.getTitle(), null);
+        EmailTemplates.AddendumRef adRef = new EmailTemplates.AddendumRef(a.getNumber(), a.getTitle(), a.getBody(),
+                a.getNewCloseAt(), a.getReturnComment());
+        return new Outgoing(template.render(ref, adRef, baseUrl), recipients.find(rfi));
     }
 
     private Outgoing forVendor(UUID vendorId, VendorTemplate template) {

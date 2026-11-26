@@ -16,6 +16,9 @@ public final class EmailTemplates {
     /** The RFI facts a template needs; returnComment is only used by the returned template. */
     public record RfiRef(UUID id, String number, String title, String returnComment) {}
 
+    /** The addendum facts a template needs; returnComment is only used by the returned template. */
+    public record AddendumRef(int number, String title, String body, java.time.Instant newCloseAt, String returnComment) {}
+
     // ---- staff-facing
 
     public static Email submitted(RfiRef rfi, String baseUrl) {
@@ -36,7 +39,38 @@ public final class EmailTemplates {
         return rfiMail(rfi, "received a new vendor response", "You can review it on the RFI page.", staffLink(rfi, baseUrl), null);
     }
 
+    public static Email addendumSubmitted(RfiRef rfi, AddendumRef a, String baseUrl) {
+        return addendumStaffMail(rfi, a, "submitted for approval", "Please review and approve or return it.", null, baseUrl);
+    }
+
+    public static Email addendumApproved(RfiRef rfi, AddendumRef a, String baseUrl) {
+        return addendumStaffMail(rfi, a, "approved and published to qualified vendors", "Vendors have been notified.", null,
+                baseUrl);
+    }
+
+    public static Email addendumReturned(RfiRef rfi, AddendumRef a, String baseUrl) {
+        String comment = blankToNull(a.returnComment());
+        return addendumStaffMail(rfi, a, "returned for changes", "Please revise it and submit it again.",
+                comment == null ? null : "Comment from Legal: " + comment, baseUrl);
+    }
+
     // ---- vendor-facing
+
+    private static final int MAX_ADDENDUM_BODY = 2000;
+
+    /** Tells a qualified vendor about a published addendum: the text (truncated), any new UTC deadline and the link. */
+    public static Email addendumPublished(RfiRef rfi, AddendumRef a, String baseUrl) {
+        String subject = PREFIX + "Addendum " + a.number() + " for " + headerSafe(rfi.number());
+        StringBuilder b = new StringBuilder();
+        b.append("RFI ").append(rfi.number()).append(" - ").append(rfi.title()).append("\n\n");
+        b.append("Addendum ").append(a.number()).append(": ").append(a.title()).append("\n\n");
+        b.append(truncate(a.body())).append("\n\n");
+        if (a.newCloseAt() != null) {
+            b.append("New response deadline: ").append(a.newCloseAt()).append(" (UTC)\n\n");
+        }
+        b.append(vendorLink(rfi, baseUrl)).append("\n");
+        return new Email(subject, b.toString());
+    }
 
     /** Confirmation to the vendor on every submit; the timestamp is the exact UTC instant of the submission. */
     public static Email responseConfirmation(RfiRef rfi, java.time.Instant submittedAt, String baseUrl) {
@@ -112,6 +146,32 @@ public final class EmailTemplates {
         }
         b.append("\n").append(hint).append("\n\n").append(base(baseUrl)).append("/vendor\n");
         return new Email(subject, b.toString());
+    }
+
+    private static Email addendumStaffMail(RfiRef rfi, AddendumRef a, String action, String hint, String extra,
+            String baseUrl) {
+        String subject = PREFIX + "Addendum " + a.number() + " for " + headerSafe(rfi.number()) + " " + action;
+        StringBuilder b = new StringBuilder();
+        b.append("RFI ").append(rfi.number()).append(" - ").append(rfi.title()).append("\n\n");
+        b.append("Addendum ").append(a.number()).append(" (").append(a.title()).append(") was ").append(action).append(".\n");
+        if (extra != null) {
+            b.append("\n").append(extra).append("\n");
+        }
+        b.append("\n").append(hint).append("\n\n").append(staffLink(rfi, baseUrl)).append("\n");
+        return new Email(subject, b.toString());
+    }
+
+    /** At most 2,000 characters, never cutting a surrogate pair in half. */
+    private static String truncate(String body) {
+        String text = body == null ? "" : body;
+        if (text.length() <= MAX_ADDENDUM_BODY) {
+            return text;
+        }
+        int end = MAX_ADDENDUM_BODY;
+        if (Character.isHighSurrogate(text.charAt(end - 1))) {
+            end--;
+        }
+        return text.substring(0, end) + "\u2026read the full addendum in the portal";
     }
 
     private static String staffLink(RfiRef rfi, String baseUrl) { return base(baseUrl) + "/rfis/" + rfi.id(); }

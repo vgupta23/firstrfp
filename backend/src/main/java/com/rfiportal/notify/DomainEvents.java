@@ -16,6 +16,10 @@ public final class DomainEvents {
     public record DeadlineReminders(UUID rfiId, String kind, java.util.List<UUID> vendorIds) {}
     /** A vendor submitted (or re-submitted) a response; firstSubmission is true only the first time it ever became SUBMITTED. */
     public record ResponseSubmitted(UUID rfiId, UUID vendorId, boolean firstSubmission) {}
+    public record AddendumSubmitted(UUID rfiId, UUID addendumId) {}
+    public record AddendumReturned(UUID rfiId, UUID addendumId) {}
+    /** Published (approved) addendum: every qualified vendor is told; the RFI creator too. */
+    public record AddendumPublished(UUID rfiId, UUID addendumId) {}
     public record VendorQualified(UUID vendorId) {}
     public record VendorRejected(UUID vendorId) {}
 }

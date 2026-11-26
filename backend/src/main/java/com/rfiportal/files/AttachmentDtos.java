@@ -8,7 +8,7 @@ public final class AttachmentDtos {
     private AttachmentDtos() {}
 
     public record AttachmentResponse(UUID id, String name, long size, String contentType, Instant createdAt) {
-        static AttachmentResponse from(Attachment a) {
+        public static AttachmentResponse from(Attachment a) {
             return new AttachmentResponse(a.getId(), a.getOriginalName(), a.getSizeBytes(), a.getContentType(),
                     a.getCreatedAt());
         }

@@ -4,6 +4,10 @@ import com.rfiportal.audit.AuditService;
 import com.rfiportal.files.AttachmentDtos.AttachmentResponse;
 import com.rfiportal.files.AttachmentDtos.UploadedFile;
 import com.rfiportal.response.SubmittedResponseRepository;
+import com.rfiportal.rfi.Addendum;
+import com.rfiportal.rfi.AddendumRepository;
+import com.rfiportal.rfi.AddendumService;
+import com.rfiportal.rfi.AddendumStatus;
 import com.rfiportal.rfi.Rfi;
 import com.rfiportal.rfi.RfiRepository;
 import com.rfiportal.rfi.RfiStatus;
@@ -35,10 +39,12 @@ public class AttachmentService {
 
     static final int MAX_PER_RFI = 20;
     static final int MAX_PER_RESPONSE = 10;
+    static final int MAX_PER_ADDENDUM = 10;
     static final long MAX_RESPONSE_BYTES = 50L * 1024 * 1024;
 
     private final AttachmentRepository attachments;
     private final RfiRepository rfis;
+    private final AddendumRepository addenda;
     private final VendorRepository vendors;
     private final SubmittedResponseRepository responses;
     private final DocumentStorage storage;
@@ -47,11 +53,12 @@ public class AttachmentService {
     private final TransactionTemplate tx;
     private final Clock clock;
 
-    public AttachmentService(AttachmentRepository attachments, RfiRepository rfis, VendorRepository vendors,
+    public AttachmentService(AttachmentRepository attachments, RfiRepository rfis, AddendumRepository addenda, VendorRepository vendors,
             SubmittedResponseRepository responses, DocumentStorage storage, UploadScanGate scanGate,
             AuditService audit, TransactionTemplate tx, Clock clock) {
         this.attachments = attachments;
         this.rfis = rfis;
+        this.addenda = addenda;
         this.vendors = vendors;
         this.responses = responses;
         this.storage = storage;
@@ -102,6 +109,49 @@ public class AttachmentService {
         }
         return attachments.findByOwnerTypeAndOwnerIdOrderByCreatedAtAsc(AttachmentOwner.RFI, rfiId).stream()
                 .map(AttachmentResponse::from).toList();
+    }
+
+    // ---- addendum attachments (owner SME, only while the addendum is a DRAFT)
+
+    public AttachmentResponse uploadToAddendum(CurrentUser me, UUID addendumId, MultipartFile file) {
+        UUID rfiId = addenda.findRfiId(addendumId).orElseThrow(AttachmentService::addendumNotFound);
+        requireAddendumOwner(me, rfis.findById(rfiId).orElseThrow(AttachmentService::rfiNotFound));
+        AttachmentRules.Checked checked = AttachmentRules.validate(file);
+        scanGate.requireClean(file);
+        return tx.execute(status -> {
+            Rfi rfi = rfis.findForUpdate(rfiId).orElseThrow(AttachmentService::rfiNotFound); // RFI lock first
+            requireAddendumOwner(me, rfi);
+            Addendum a = addenda.findById(addendumId).orElseThrow(AttachmentService::addendumNotFound);
+            AddendumService.apply(a, AddendumService.Action.ATTACH);
+            if (attachments.countByOwnerTypeAndOwnerId(AttachmentOwner.ADDENDUM, addendumId) >= MAX_PER_ADDENDUM) {
+                throw bad("An addendum can have at most " + MAX_PER_ADDENDUM + " attachments");
+            }
+            return AttachmentResponse.from(store(me, AttachmentOwner.ADDENDUM, addendumId, file, checked));
+        });
+    }
+
+    @Transactional
+    public void deleteFromAddendum(CurrentUser me, UUID addendumId, UUID attachmentId) {
+        UUID rfiId = addenda.findRfiId(addendumId).orElseThrow(AttachmentService::addendumNotFound);
+        Rfi rfi = rfis.findForUpdate(rfiId).orElseThrow(AttachmentService::rfiNotFound);
+        requireAddendumOwner(me, rfi);
+        Addendum ad = addenda.findById(addendumId).orElseThrow(AttachmentService::addendumNotFound);
+        AddendumService.apply(ad, AddendumService.Action.ATTACH);
+        Attachment a = attachments.findByIdAndOwnerTypeAndOwnerId(attachmentId, AttachmentOwner.ADDENDUM, addendumId)
+                .orElseThrow(AttachmentService::attachmentNotFound);
+        attachments.delete(a);
+        Map<String, Object> detail = new HashMap<>();
+        detail.put("ownerType", a.getOwnerType().name());
+        detail.put("ownerId", a.getOwnerId().toString());
+        detail.put("fileName", a.getOriginalName());
+        audit.record("ATTACHMENT", a.getId(), "ATTACHMENT_DELETED", me.userId(), detail);
+        StorageCleanup.deleteAfterCommit(storage, a.getStoragePath());
+    }
+
+    private static void requireAddendumOwner(CurrentUser me, Rfi rfi) {
+        if (!me.has("sme_role") || !rfi.getCreatedBy().equals(me.userId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the owning SME may do this");
+        }
     }
 
     // ---- vendor response attachments
@@ -188,7 +238,10 @@ public class AttachmentService {
             case RFI -> isStaff(me) || rfis.findById(a.getOwnerId()).map(r -> vendorMaySeeRfiFiles(me, r)).orElse(false);
             case RESPONSE -> (isStaff(me) && responses.submittedAnswersReference(a.getOwnerId(), a.getId().toString()))
                     || (me.has("vendor_role") && a.getUploadedBy().equals(me.userId()));
-            case ADDENDUM -> isStaff(me);
+            case ADDENDUM -> isStaff(me) || addenda.findById(a.getOwnerId())
+                    .filter(ad -> ad.getStatus() == AddendumStatus.PUBLISHED)
+                    .flatMap(ad -> rfis.findById(ad.getRfiId()))
+                    .map(r -> vendorMaySeeRfiFiles(me, r)).orElse(false);
         };
     }
 
@@ -231,7 +284,8 @@ public class AttachmentService {
         }
     }
 
-    private boolean vendorMaySeeRfiFiles(CurrentUser me, Rfi rfi) {
+    /** A qualified vendor may see a PUBLISHED RFI, or a CLOSED one they responded to. */
+    public boolean vendorMaySeeRfiFiles(CurrentUser me, Rfi rfi) {
         if (!me.has("vendor_role") || me.userId() == null) {
             return false;
         }
@@ -272,6 +326,10 @@ public class AttachmentService {
 
     private static ResponseStatusException rfiNotFound() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "RFI not found");
+    }
+
+    private static ResponseStatusException addendumNotFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Addendum not found");
     }
 
     private static ResponseStatusException attachmentNotFound() {

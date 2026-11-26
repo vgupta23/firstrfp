@@ -193,15 +193,26 @@ public class RfiWorkflowService {
         if (rfi.getStatus() != RfiStatus.PUBLISHED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a published RFI can be extended");
         }
-        requireFuture(newCloseAt);
+        applyExtension(rfi, me.userId(), newCloseAt, HttpStatus.BAD_REQUEST);
+        return rfi;
+    }
+
+    /**
+     * The one place a published RFI's deadline moves later: strictly later than the current one and in the future
+     * (else {@code invalid}), reminders cleared so the new window can remind again, audited as RFI_DEADLINE_EXTENDED.
+     * The caller holds the RFI row lock and has checked who may do this.
+     */
+    void applyExtension(Rfi rfi, UUID actorId, Instant newCloseAt, HttpStatus invalid) {
+        if (newCloseAt == null || !newCloseAt.isAfter(clock.instant())) {
+            throw new ResponseStatusException(invalid, "The deadline must be in the future");
+        }
         Instant previous = rfi.getCloseAt();
         if (previous != null && !newCloseAt.isAfter(previous)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The new deadline must be later than the current one");
+            throw new ResponseStatusException(invalid, "The new deadline must be later than the current one");
         }
         rfi.setCloseAt(newCloseAt);
-        jdbc.update("delete from reminder_log where rfi_id = ?", id);
-        audit.record("RFI", id, "RFI_DEADLINE_EXTENDED", me.userId(), fromTo(previous, newCloseAt));
-        return rfi;
+        jdbc.update("delete from reminder_log where rfi_id = ?", rfi.getId());
+        audit.record("RFI", rfi.getId(), "RFI_DEADLINE_EXTENDED", actorId, fromTo(previous, newCloseAt));
     }
 
     private void requireFuture(Instant closeAt) {

@@ -64,6 +64,21 @@ public class AttachmentController {
                 .body(new InputStreamResource(d.stream()));
     }
 
+    @PostMapping(value = "/api/addenda/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('SME_ROLE')")
+    @ResponseStatus(HttpStatus.CREATED)
+    public AttachmentResponse uploadToAddendum(CurrentUser me, @PathVariable UUID id,
+            @RequestParam("file") MultipartFile file) {
+        return service.uploadToAddendum(me, id, file);
+    }
+
+    @DeleteMapping("/api/addenda/{id}/attachments/{attId}")
+    @PreAuthorize("hasRole('SME_ROLE')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteFromAddendum(CurrentUser me, @PathVariable UUID id, @PathVariable UUID attId) {
+        service.deleteFromAddendum(me, id, attId);
+    }
+
     @PostMapping(value = "/api/vendor/rfis/{id}/response/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('VENDOR_ROLE')")
     @ResponseStatus(HttpStatus.CREATED)

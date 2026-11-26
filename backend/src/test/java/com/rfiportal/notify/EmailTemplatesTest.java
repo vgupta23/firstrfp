@@ -89,4 +89,62 @@ class EmailTemplatesTest {
         Email one = EmailTemplates.deadlineReminder(rfi("T", null), close, 1, BASE);
         assertThat(one.subject()).isEqualTo("[RFI Portal] Reminder: RFI-2026-0007 closes in 1 day");
     }
+
+    // ---- addenda
+
+    private EmailTemplates.AddendumRef addendum(String title, String body, java.time.Instant newCloseAt) {
+        return new EmailTemplates.AddendumRef(2, title, body, newCloseAt, null);
+    }
+
+    @Test
+    void addendumPublished_subjectBodyDeadlineAndVendorLink() {
+        Email e = EmailTemplates.addendumPublished(rfi("Cloud RFI", null),
+                addendum("Clarification", "Line 1\nLine 2", java.time.Instant.parse("2026-12-15T10:00:00Z")), BASE);
+        assertThat(e.subject()).isEqualTo("[RFI Portal] Addendum 2 for RFI-2026-0007");
+        assertThat(e.body()).contains("RFI-2026-0007").contains("Cloud RFI").contains("Addendum 2").contains("Clarification")
+                .contains("Line 1\nLine 2").contains("2026-12-15T10:00:00Z").contains("UTC")
+                .contains(BASE + "/vendor/rfis/" + id);
+        assertThat(EmailTemplates.addendumPublished(rfi("T", null), addendum("A", "B", null), BASE).body())
+                .doesNotContain("New response deadline");
+    }
+
+    @Test
+    void addendumPublished_truncatesLongBody_at2000Chars() {
+        Email e = EmailTemplates.addendumPublished(rfi("T", null), addendum("A", "x".repeat(5000), null), BASE);
+        assertThat(e.body()).contains("x".repeat(2000) + "\u2026read the full addendum in the portal")
+                .doesNotContain("x".repeat(2001));
+        Email exact = EmailTemplates.addendumPublished(rfi("T", null), addendum("A", "y".repeat(2000), null), BASE);
+        assertThat(exact.body()).contains("y".repeat(2000)).doesNotContain("read the full addendum");
+    }
+
+    @Test
+    void addendumPublished_truncationNeverSplitsASurrogatePair() {
+        String body = "x".repeat(1999) + "\uD83D\uDE00" + "tail";
+        String text = EmailTemplates.addendumPublished(rfi("T", null), addendum("A", body, null), BASE).body();
+        assertThat(text).doesNotContain("\uD83D").contains("x".repeat(1999) + "\u2026read the full addendum");
+    }
+
+    @Test
+    void addendumSubjects_areHeaderSafe() {
+        Email e = EmailTemplates.addendumPublished(new RfiRef(id, "RFI-1\r\nBcc: x@example.com", "T", null),
+                addendum("Evil\r\nBcc: y@example.com", "B", null), BASE);
+        assertThat(e.subject()).doesNotContain("\r").doesNotContain("\n");
+        for (Email s : new Email[] {
+                EmailTemplates.addendumSubmitted(new RfiRef(id, "RFI-1\r\nBcc: x@example.com", "T", null), addendum("E\r\nX", "B", null), BASE),
+                EmailTemplates.addendumApproved(rfi("E\r\nBcc: z", null), addendum("E\r\nX", "B", null), BASE),
+                EmailTemplates.addendumReturned(rfi("E\r\nBcc: z", null), new EmailTemplates.AddendumRef(1, "E\r\nX", "B", null, "c"), BASE)}) {
+            assertThat(s.subject()).doesNotContain("\r").doesNotContain("\n").startsWith("[RFI Portal] Addendum ");
+        }
+    }
+
+    @Test
+    void addendumStaffMails_linkToStaffPage_andReturnedCarriesComment() {
+        assertThat(EmailTemplates.addendumSubmitted(rfi("T", null), addendum("A", "B", null), BASE).body())
+                .contains(BASE + "/rfis/" + id);
+        assertThat(EmailTemplates.addendumApproved(rfi("T", null), addendum("A", "B", null), BASE).body())
+                .contains(BASE + "/rfis/" + id);
+        Email r = EmailTemplates.addendumReturned(rfi("T", null),
+                new EmailTemplates.AddendumRef(2, "A", "B", null, "Fix section 2"), BASE);
+        assertThat(r.body()).contains("Fix section 2").contains(BASE + "/rfis/" + id);
+    }
 }
