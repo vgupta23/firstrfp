@@ -20,8 +20,8 @@ SELECT format(
 SELECT 'CREATE DATABASE keycloak OWNER keycloak'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'keycloak') \gexec
 
--- least privilege, role-level only: nobody else may connect to the keycloak database, and the keycloak role cannot connect to the
--- portal database "rfi" (the rfi application user is not affected)
+-- least privilege for the keycloak database: nobody else may connect to it (the rfi application user is not affected).
+-- Note: the keycloak role still holds PostgreSQL's default PUBLIC connect right on the portal database "rfi", but it owns nothing
+-- there and has no table privileges. Revoking that default would need REVOKE ... FROM PUBLIC plus explicit grants to the app user.
 REVOKE ALL ON DATABASE keycloak FROM PUBLIC;
 GRANT CONNECT, TEMPORARY ON DATABASE keycloak TO keycloak;
-REVOKE CONNECT ON DATABASE rfi FROM keycloak;
