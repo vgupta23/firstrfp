@@ -36,7 +36,8 @@
     "T25",
     "T26",
     "T27",
-    "T16"
+    "T16",
+    "T28"
   ],
   "tasks": {
     "T1": {
@@ -330,6 +331,13 @@
       "fix_rounds": 0,
       "tests": "457 frontend / 451 backend / realm IT 9",
       "notes": "Keycloak login theme (light/dark by OS preference); verified with real logins and screenshots."
+    },
+    "T28": {
+      "name": "Architecture diagrams and documentation (user request)",
+      "commits": [],
+      "fix_rounds": 0,
+      "tests": "",
+      "notes": ""
     }
   }
 }
