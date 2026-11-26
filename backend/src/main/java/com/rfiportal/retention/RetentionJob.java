@@ -23,7 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Daily data retention. (1) Documents and response attachments of vendors REJECTED longer than
- * rfi.retention.rejected-vendor-documents-years are deleted (rows at once, files after commit). (2) Closed RFIs older
+ * rfi.retention.rejected-vendor-documents-years are deleted (rows at once, files after commit). (2) Closed RFIs (and their responses) older
  * than rfi.retention.closed-rfi-years are only flagged purge_eligible; v1 never deletes them. (3) RESPONSE attachments
  * older than rfi.retention.orphan-attachment-days that no draft or submitted answer of the uploader's response
  * mentions ("attachment:&lt;id&gt;") are swept. Like the other jobs: one Postgres advisory transaction lock keeps
@@ -85,12 +85,22 @@ public class RetentionJob {
 
     // ---- rejected vendors
 
+    /** True for an attachment that any response's submitted answers mention: a formal record, kept for the RFI's term. */
+    private static final String SUBMITTED_RECORD = "exists (select 1 from rfi_responses r where "
+            + "lower(coalesce(r.submitted_json::text, '')) like '%attachment:' || a.id::text || '%')";
+
+    // Only files uploaded at or before the rejection belong to the rejected vetting; a vendor re-applying while still
+    // REJECTED keeps what it uploads afterwards.
+    private static final String REJECTED_DOCS = "d.vendor_id = v.id and d.uploaded_at <= v.rejected_at";
+    private static final String REJECTED_ATTS = "a.owner_type = 'RESPONSE' and a.uploaded_by = v.user_id "
+            + "and a.created_at <= v.rejected_at and not " + SUBMITTED_RECORD;
+
     private void purgeRejectedVendors(Instant now) {
         Instant cutoff = now.atZone(ZoneOffset.UTC).minusYears(rejectedVendorYears).toInstant();
         List<UUID> vendors = jdbc.queryForList(
                 "select v.id from vendors v where v.status = 'REJECTED' and v.rejected_at <= ? and ("
-                        + "exists (select 1 from vendor_documents d where d.vendor_id = v.id) or "
-                        + "exists (select 1 from attachments a where a.owner_type = 'RESPONSE' and a.uploaded_by = v.user_id)) "
+                        + "exists (select 1 from vendor_documents d where " + REJECTED_DOCS + ") or "
+                        + "exists (select 1 from attachments a where " + REJECTED_ATTS + ")) "
                         + "order by v.rejected_at",
                 UUID.class, Timestamp.from(cutoff));
         for (UUID vendorId : vendors) {
@@ -111,10 +121,11 @@ public class RetentionJob {
             return;
         }
         List<String> paths = new ArrayList<>(jdbc.queryForList(
-                "delete from vendor_documents where vendor_id = ? returning storage_path", String.class, vendorId));
+                "delete from vendor_documents d using vendors v where v.id = ? and " + REJECTED_DOCS
+                        + " returning d.storage_path", String.class, vendorId));
         paths.addAll(jdbc.queryForList(
-                "delete from attachments a using vendors v where v.id = ? and a.owner_type = 'RESPONSE' "
-                        + "and a.uploaded_by = v.user_id returning a.storage_path", String.class, vendorId));
+                "delete from attachments a using vendors v where v.id = ? and " + REJECTED_ATTS
+                        + " returning a.storage_path", String.class, vendorId));
         if (paths.isEmpty()) {
             return;
         }
@@ -138,7 +149,9 @@ public class RetentionJob {
                 perItem.executeWithoutResult(s -> {
                     int n = jdbc.update("update rfis set purge_eligible = true where id = ? and not purge_eligible", id);
                     if (n > 0) {
+                        int responses = jdbc.update("update rfi_responses set purge_eligible = true where rfi_id = ?", id);
                         Map<String, Object> detail = new HashMap<>();
+                        detail.put("responses", responses);
                         detail.put("rfiId", id.toString());
                         detail.put("closedBefore", cutoff.toString());
                         detail.put("actor", "system");

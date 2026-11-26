@@ -122,7 +122,7 @@ class AdminUsersTest extends AbstractIntegrationTest {
         assertThat(e.get(0).getEntityId()).isEqualTo(UUID.nameUUIDFromBytes(ID4.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString());
         assertThat(e.get(0).getDetail()).containsEntry("from", List.of("sme_role"))
                 .containsEntry("to", List.of("legal_role", "sme_role"));
-        assertThat(kc.loggedOut()).doesNotContain(ID4);
+        assertThat(kc.loggedOut()).contains(ID4); // any role change ends the sessions
     }
 
     @Test
@@ -306,6 +306,15 @@ class AdminUsersTest extends AbstractIntegrationTest {
         kc.setFailLogout(true);
         setEnabled(admin(), ID1, false).andExpect(status().isOk());
         assertThat(kc.isEnabled(ID1)).isFalse();
+    }
+
+    @Test
+    void addingARole_alsoEndsTheTargetsSessions_noChangeDoesNot() throws Exception {
+        kc.addUser(ID1, "l2@example.com", "L", "Two", true, Set.of("sme_role"));
+        setRoles(admin(), ID1, "sme_role").andExpect(status().isOk());
+        assertThat(kc.loggedOut()).doesNotContain(ID1);
+        setRoles(admin(), ID1, "sme_role", "legal_role").andExpect(status().isOk());
+        assertThat(kc.loggedOut()).contains(ID1);
     }
 
     @Test

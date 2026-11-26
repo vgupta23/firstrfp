@@ -54,11 +54,17 @@ class RetentionJobTest extends WorkflowTestSupport {
 
     private record Doc(UUID id, String path) {}
 
+    /** A document uploaded 30 days before the vendor's rejection (so it belongs to the rejected vetting). */
     private Doc document(UUID vendorId) throws Exception {
+        Timestamp rejectedAt = jdbc.queryForObject("select rejected_at from vendors where id = ?", Timestamp.class, vendorId);
+        return documentAt(vendorId, Timestamp.from(rejectedAt.toInstant().minus(30, ChronoUnit.DAYS)));
+    }
+
+    private Doc documentAt(UUID vendorId, Timestamp uploadedAt) throws Exception {
         UUID id = UUID.randomUUID();
         String path = file("doc " + id);
-        jdbc.update("insert into vendor_documents (id, vendor_id, doc_type, file_name, storage_path) values (?,?, 'NDA','n.pdf',?)",
-                id, vendorId, path);
+        jdbc.update("insert into vendor_documents (id, vendor_id, doc_type, file_name, storage_path, uploaded_at) "
+                + "values (?,?, 'NDA','n.pdf',?,?)", id, vendorId, path, uploadedAt);
         return new Doc(id, path);
     }
 
@@ -111,7 +117,7 @@ class RetentionJobTest extends WorkflowTestSupport {
         Doc recentDoc = document(recent.vendorId());
         Doc qualifiedDoc = document(qualifiedOld.vendorId());
         UUID rfi = someRfi("PUBLISHED", null);
-        Doc oldAtt = responseAttachment(old, rfi, 1);
+        Doc oldAtt = responseAttachment(old, rfi, OVER_2Y + 30);
         Doc recentAtt = responseAttachment(recent, rfi, 1);
 
         job.run(CLOCK);
@@ -156,14 +162,24 @@ class RetentionJobTest extends WorkflowTestSupport {
         UUID published = someRfi("PUBLISHED", null);
         TestVendor v = newVendor("sub-ret-resp-" + UUID.randomUUID(), "QUALIFIED");
         response(v, old, "{}", "{}");
+        TestVendor v2 = newVendor("sub-ret-resp2-" + UUID.randomUUID(), "QUALIFIED");
+        response(v2, old, "{}", null);
+        response(v, recent, "{}", "{}");
 
         job.run(CLOCK);
+
+        assertThat(jdbc.queryForObject("select count(*) from rfi_responses where rfi_id = ? and purge_eligible", Integer.class, old))
+                .isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from rfi_responses where rfi_id = ? and purge_eligible", Integer.class, recent))
+                .isZero();
+        assertThat(jdbc.queryForObject("select (detail->>'responses')::int from audit_log where action = 'RETENTION_FLAGGED' "
+                + "and entity_id = ?", Integer.class, old.toString())).isEqualTo(2);
 
         assertThat(flag(old)).isTrue();
         assertThat(flag(recent)).isFalse();
         assertThat(flag(published)).isFalse();
         assertThat(jdbc.queryForObject("select count(*) from rfis where id = ?", Integer.class, old)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from rfi_responses where rfi_id = ?", Integer.class, old)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from rfi_responses where rfi_id = ?", Integer.class, old)).isEqualTo(2);
         assertThat(audits("RETENTION_FLAGGED", old.toString())).isEqualTo(1);
         assertThat(audits("RETENTION_FLAGGED", recent.toString())).isZero();
     }
@@ -291,5 +307,79 @@ class RetentionJobTest extends WorkflowTestSupport {
             assertThat(e.getThrowableProxy()).isNull();
             assertThat(e.getFormattedMessage()).doesNotContain("@").doesNotContain("boom");
         });
+    }
+
+    // ---- fix round: only the rejected vetting's files, submitted records kept, exact boundary
+
+    @Test
+    void purgesOnlyFilesUploadedAtOrBeforeTheRejection() throws Exception {
+        TestVendor v = rejectedVendor(OVER_2Y);
+        Doc before = document(v.vendorId());
+        Doc atRejection = documentAt(v.vendorId(), jdbc.queryForObject("select rejected_at from vendors where id = ?", Timestamp.class, v.vendorId()));
+        Doc after = documentAt(v.vendorId(), Timestamp.from(NOW.minus(1, ChronoUnit.DAYS))); // re-applying while still REJECTED
+        UUID rfi = someRfi("PUBLISHED", null);
+        Doc attBefore = responseAttachment(v, rfi, OVER_2Y + 30);
+        Doc attAfter = responseAttachment(v, rfi, 1);
+
+        job.run(CLOCK);
+
+        assertThat(docExists(before.id())).isFalse();
+        assertThat(docExists(atRejection.id())).isFalse();
+        assertThat(docExists(after.id())).isTrue();
+        assertThat(stored(after.path())).isTrue();
+        assertThat(attExists(attBefore.id())).isFalse();
+        assertThat(attExists(attAfter.id())).isTrue();
+        assertThat(jdbc.queryForObject("select (detail->>'count')::int from audit_log where action = 'RETENTION_DOCUMENTS_PURGED' "
+                + "and entity_id = ?", Integer.class, v.vendorId().toString())).isEqualTo(3);
+    }
+
+    @Test
+    void nullRejectedAtNeverQualifies() throws Exception {
+        TestVendor v = rejectedVendor(OVER_2Y);
+        Doc d = document(v.vendorId());
+        jdbc.update("update vendors set rejected_at = null where id = ?", v.vendorId());
+        job.run(CLOCK);
+        assertThat(docExists(d.id())).isTrue();
+    }
+
+    @Test
+    void exactTwoYearBoundary() throws Exception {
+        Instant exactly = NOW.atZone(ZoneOffset.UTC).minusYears(2).toInstant();
+        TestVendor at = newVendor("sub-ret-b1-" + UUID.randomUUID(), "REJECTED");
+        TestVendor oneSecondShort = newVendor("sub-ret-b2-" + UUID.randomUUID(), "REJECTED");
+        jdbc.update("update vendors set rejected_at = ? where id = ?", Timestamp.from(exactly), at.vendorId());
+        jdbc.update("update vendors set rejected_at = ? where id = ?", Timestamp.from(exactly.plusSeconds(1)), oneSecondShort.vendorId());
+        Doc a = document(at.vendorId());
+        Doc b = document(oneSecondShort.vendorId());
+        job.run(CLOCK);
+        assertThat(docExists(a.id())).isFalse();
+        assertThat(docExists(b.id())).isTrue();
+    }
+
+    @Test
+    void leavingRejected_clearsRejectedAt() {
+        com.rfiportal.vendor.Vendor v = new com.rfiportal.vendor.Vendor(UUID.randomUUID(), null, "Co", "c@example.com");
+        v.changeStatus(com.rfiportal.vendor.VendorStatus.REJECTED, "no", NOW);
+        assertThat(v.getRejectedAt()).isEqualTo(NOW);
+        v.changeStatus(com.rfiportal.vendor.VendorStatus.DOCS_SUBMITTED, null, NOW.plusSeconds(5));
+        assertThat(v.getRejectedAt()).isNull();
+    }
+
+    @Test
+    void rejectedPurge_keepsAttachmentsOfSubmittedResponses_butNotDraftOnlyReferences() throws Exception {
+        TestVendor v = rejectedVendor(OVER_2Y);
+        UUID rfi = someRfi("PUBLISHED", null);
+        Doc submitted = responseAttachment(v, rfi, OVER_2Y + 30);
+        Doc draftOnly = responseAttachment(v, rfi, OVER_2Y + 30);
+        Doc none = responseAttachment(v, rfi, OVER_2Y + 30);
+        response(v, rfi, "{\"q\":\"attachment:" + draftOnly.id() + "\"}",
+                "{\"q\":\"attachment:" + submitted.id().toString().toUpperCase() + "\"}");
+
+        job.run(CLOCK);
+
+        assertThat(attExists(submitted.id())).isTrue();
+        assertThat(stored(submitted.path())).isTrue();
+        assertThat(attExists(draftOnly.id())).isFalse();
+        assertThat(attExists(none.id())).isFalse();
     }
 }

@@ -103,6 +103,18 @@ class HardeningTest extends WorkflowTestSupport {
                 .andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void multipartWithEncodedQuery_isStill401_andNulInQueryIs400() throws Exception {
+        var file = new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[] {1});
+        // the raw query string is set after the builder (the URI template would re-encode the '%')
+        mvc.perform(multipart("/api/vendor/documents").file(file).param("type", "NDA")
+                        .with(r -> { r.setQueryString("a=%41"); return r; }))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(multipart("/api/vendor/documents").file(file).param("type", "NDA")
+                        .with(r -> { r.setQueryString("a=%00"); return r; }))
+                .andExpect(status().isBadRequest());
+    }
+
     // ---- append-only audit log
 
     private UUID insertAudit() {

@@ -40,6 +40,9 @@ management:
       enabled: false
 
 rfi:
+  security:
+    # OAuth clients whose access tokens (azp claim) the API accepts, comma separated
+    allowed-azp: ${RFI_ALLOWED_AZP:rfi-portal-spa}
   # base of the links in notification emails
   public-base-url: ${RFI_PUBLIC_BASE_URL:http://localhost:5173}
   cors:

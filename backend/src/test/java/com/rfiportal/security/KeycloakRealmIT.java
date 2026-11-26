@@ -209,6 +209,20 @@ class KeycloakRealmIT {
         return types;
     }
 
+    @Test
+    void directGrantsAreRefused_soTheBrowserFlowOtpCannotBeBypassed() throws Exception {
+        JsonNode cli = adminJson("/clients?clientId=admin-cli").get(0);
+        assertThat(cli.path("directAccessGrantsEnabled").asBoolean(true)).isFalse();
+        for (String client : List.of("admin-cli", "rfi-portal-spa")) {
+            for (String user : List.of("sme", "legal", "admin")) {
+                HttpResponse<String> r = post(BASE + "/realms/rfi/protocol/openid-connect/token",
+                        "grant_type=password&client_id=" + client + "&username=" + user + "&password=password");
+                assertThat(r.statusCode()).as(client + "/" + user + ": " + r.body()).isGreaterThanOrEqualTo(400);
+                assertThat(r.body()).doesNotContain("access_token");
+            }
+        }
+    }
+
     // ---- the real browser login flow
 
     @Test

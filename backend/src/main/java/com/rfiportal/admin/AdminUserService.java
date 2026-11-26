@@ -146,8 +146,10 @@ public class AdminUserService {
         detail.put("from", new TreeSet<>(user.roles()));
         detail.put("to", new TreeSet<>(roles));
         audit.record("USER", entityId(id), "USER_ROLES_CHANGED", admin.userId(), detail);
-        if (!roles.containsAll(user.roles())) {
-            endSessions(id);
+        if (!new TreeSet<>(roles).equals(user.roles().stream()
+                .filter(r -> Set.of("sme_role", "legal_role", "admin_role").contains(r))
+                .collect(java.util.stream.Collectors.toCollection(TreeSet::new)))) {
+            endSessions(id); // any change: the SSO session's tokens must not outlive the old role set
         }
         return new KeycloakUserSummary(id, user.email(), user.firstName(), user.lastName(), user.enabled(),
                 new TreeSet<>(roles));

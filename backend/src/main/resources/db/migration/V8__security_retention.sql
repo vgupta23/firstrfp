@@ -23,5 +23,6 @@ CREATE INDEX idx_vendors_rejected_at ON vendors (rejected_at) WHERE status = 'RE
 
 -- Closed RFIs (and their responses) past the retention period are only flagged, never deleted automatically.
 ALTER TABLE rfis ADD COLUMN purge_eligible boolean NOT NULL DEFAULT false;
+ALTER TABLE rfi_responses ADD COLUMN purge_eligible boolean NOT NULL DEFAULT false;
 
 CREATE INDEX attachments_response_created_idx ON attachments (created_at) WHERE owner_type = 'RESPONSE';

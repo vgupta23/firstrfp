@@ -5,10 +5,21 @@ import com.rfiportal.user.UserSyncFilter;
 import java.net.URI;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtDecoders;
+import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.web.cors.CorsConfiguration;
@@ -65,7 +76,50 @@ public class SecurityConfig {
         if (uri.getScheme() == null || uri.getHost() == null) {
             throw new IllegalStateException("rfi.public-base-url must be an absolute URL: " + url);
         }
-        return uri.getScheme() + "://" + uri.getHost() + (uri.getPort() >= 0 ? ":" + uri.getPort() : "");
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        int port = uri.getPort();
+        boolean defaultPort = port < 0 || (port == 443 && scheme.equals("https")) || (port == 80 && scheme.equals("http"));
+        return scheme + "://" + uri.getHost().toLowerCase(Locale.ROOT) + (defaultPort ? "" : ":" + port);
+    }
+
+    /**
+     * Default issuer + timestamp checks plus: the token must have been issued to one of the allowed clients (azp).
+     * This keeps tokens of other clients (admin-cli direct grants, service accounts) out of the API even if a realm
+     * misconfiguration lets them be minted without the browser flow's OTP.
+     */
+    static OAuth2TokenValidator<Jwt> tokenValidator(String issuer, Set<String> allowedAzp) {
+        OAuth2TokenValidator<Jwt> azp = jwt -> {
+            String actual = jwt.getClaimAsString("azp");
+            if (actual != null && allowedAzp.contains(actual)) {
+                return OAuth2TokenValidatorResult.success();
+            }
+            return OAuth2TokenValidatorResult.failure(
+                    new OAuth2Error("invalid_token", "The token was not issued to an allowed client", null));
+        };
+        return new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer), azp);
+    }
+
+    /** Like Boot's decoder, discovers the signing keys lazily (the identity provider need not be up at startup). */
+    @Bean
+    JwtDecoder jwtDecoder(@Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}") String issuer,
+            @Value("${rfi.security.allowed-azp:rfi-portal-spa}") List<String> allowedAzp) {
+        OAuth2TokenValidator<Jwt> validator = tokenValidator(issuer, Set.copyOf(allowedAzp));
+        AtomicReference<NimbusJwtDecoder> delegate = new AtomicReference<>();
+        return token -> {
+            NimbusJwtDecoder d = delegate.get();
+            if (d == null) {
+                NimbusJwtDecoder built;
+                try {
+                    built = JwtDecoders.fromIssuerLocation(issuer);
+                } catch (RuntimeException e) {
+                    throw new JwtException("The identity provider is unavailable", e);
+                }
+                built.setJwtValidator(validator);
+                delegate.compareAndSet(null, built);
+                d = delegate.get();
+            }
+            return d.decode(token);
+        };
     }
 
     @Bean

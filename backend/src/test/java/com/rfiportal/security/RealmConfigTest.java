@@ -128,4 +128,29 @@ class RealmConfigTest {
             }
         }
     }
+
+    @Test
+    void authenticatorConfigAliasesAreUnique_andAllReferencesResolve() {
+        List<String> aliases = list(realm.path("authenticatorConfig")).stream().map(c -> c.path("alias").asText()).toList();
+        assertThat(aliases).doesNotHaveDuplicates();
+        for (JsonNode f : list(realm.path("authenticationFlows"))) {
+            for (JsonNode ex : list(f.path("authenticationExecutions"))) {
+                if (ex.has("authenticatorConfig")) {
+                    assertThat(aliases).contains(ex.path("authenticatorConfig").asText());
+                }
+            }
+        }
+    }
+
+    @Test
+    void adminCliIsDeclaredWithoutDirectGrants() {
+        JsonNode cli = list(realm.path("clients")).stream().filter(c -> "admin-cli".equals(c.path("clientId").asText()))
+                .findFirst().orElseThrow(() -> new AssertionError("admin-cli must be declared explicitly"));
+        assertThat(cli.path("publicClient").asBoolean()).isTrue();
+        assertThat(cli.path("directAccessGrantsEnabled").asBoolean(true)).isFalse();
+        // the SPA client uses the standard flow only
+        JsonNode spa = list(realm.path("clients")).stream().filter(c -> "rfi-portal-spa".equals(c.path("clientId").asText()))
+                .findFirst().orElseThrow();
+        assertThat(spa.path("directAccessGrantsEnabled").asBoolean(true)).isFalse();
+    }
 }
