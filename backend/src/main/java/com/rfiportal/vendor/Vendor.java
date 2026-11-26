@@ -44,6 +44,10 @@ public class Vendor {
     @Column(name = "expired_at")
     private Instant expiredAt;
 
+    /** When the vendor was last rejected (null unless currently REJECTED); the retention clock for its documents. */
+    @Column(name = "rejected_at")
+    private Instant rejectedAt;
+
     @Column(name = "expiry_warning_sent_at")
     private Instant expiryWarningSentAt;
 
@@ -122,6 +126,7 @@ public class Vendor {
     public Instant getUpdatedAt() { return updatedAt; }
     public Instant getQualifiedUntil() { return qualifiedUntil; }
     public Instant getExpiredAt() { return expiredAt; }
+    public Instant getRejectedAt() { return rejectedAt; }
     public Instant getExpiryWarningSentAt() { return expiryWarningSentAt; }
 
     /**
@@ -165,6 +170,7 @@ public class Vendor {
         this.status = status;
         this.decisionNote = decisionNote;
         this.updatedAt = now;
+        this.rejectedAt = status == VendorStatus.REJECTED ? now : null;
     }
 
     public void touch(Instant now) { this.updatedAt = now; }

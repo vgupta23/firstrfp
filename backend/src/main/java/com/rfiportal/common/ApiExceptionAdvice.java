@@ -13,9 +13,11 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Exposes the curated reason of a ResponseStatusException. Only this exception type is handled; every other
- * exception keeps Spring Boot's default error body, which carries no message. Reasons thrown in this code base are
- * fixed texts (no tax IDs, emails or tokens), so they are safe to return.
+ * Turns the exceptions below into the portal's JSON error body ({status, error, message, path}) with a curated
+ * message: a ResponseStatusException's reason, the multipart size cap, and the NUL-character rejection of an
+ * unreadable body (any other unreadable body gets an empty message). Every other exception keeps Spring Boot's
+ * default error body, which carries no message. Reasons thrown in this code base are fixed texts (no tax IDs,
+ * emails or tokens), so they are safe to return.
  */
 @RestControllerAdvice
 public class ApiExceptionAdvice {

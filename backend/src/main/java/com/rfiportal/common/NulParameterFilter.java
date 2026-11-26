@@ -13,8 +13,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * 400 for any request parameter (query, form or multipart text, names and decoded values, so %00 included) that
- * contains U+0000. Request bodies are covered by NulRejectingModule; this closes the @RequestParam path.
+ * 400 for any query or urlencoded-form parameter (names and decoded values, so %00 included) that contains U+0000.
+ * Request bodies are covered by NulRejectingModule; this closes the @RequestParam path. Multipart bodies are
+ * deliberately NOT parsed here: this filter runs before Spring Security, and parsing would spool an unauthenticated
+ * upload to disk. Text parts of multipart requests are converted/validated by the controllers (enum conversion
+ * rejects NUL), and file bytes are never interpreted as text.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
@@ -39,7 +42,7 @@ public class NulParameterFilter extends OncePerRequestFilter {
         String query = request.getQueryString();
         String type = request.getContentType() == null ? "" : request.getContentType().toLowerCase(java.util.Locale.ROOT);
         boolean queryMayHaveNul = query != null && (query.indexOf('%') >= 0 || query.indexOf('\0') >= 0);
-        boolean formBody = type.startsWith("application/x-www-form-urlencoded") || type.startsWith("multipart/");
+        boolean formBody = type.startsWith("application/x-www-form-urlencoded");
         if (!queryMayHaveNul && !formBody) {
             return false; // nothing that could decode to NUL: skip parsing the parameter map
         }

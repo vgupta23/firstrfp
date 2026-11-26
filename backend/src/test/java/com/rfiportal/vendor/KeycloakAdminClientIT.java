@@ -79,7 +79,7 @@ class KeycloakAdminClientIT {
                     .isInstanceOf(KeycloakUserExistsException.class);
             KeycloakUserInfo info = client.findUserByEmail(email).orElseThrow();
             assertThat(info.roles()).containsExactly("sme_role");
-            assertThat(info.requiredActions()).containsExactlyInAnyOrder("VERIFY_EMAIL", "UPDATE_PASSWORD");
+            assertThat(info.requiredActions()).containsExactlyInAnyOrder("VERIFY_EMAIL", "UPDATE_PASSWORD", "CONFIGURE_TOTP");
 
             var all = client.listInternalUsers(0, 100);
             assertThat(all).extracting(u -> u.email()).contains("sme@example.com", "legal@example.com", email)

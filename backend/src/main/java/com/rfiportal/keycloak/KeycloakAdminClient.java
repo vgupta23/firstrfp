@@ -32,8 +32,8 @@ public interface KeycloakAdminClient {
     List<String> findEmailsByRole(String role);
 
     /**
-     * Creates an enabled internal user (username = email) with VERIFY_EMAIL and UPDATE_PASSWORD pending and the
-     * given internal realm role mapped; returns its id. Throws KeycloakUserExistsException on 409. Does not send
+     * Creates an enabled internal user (username = email) with VERIFY_EMAIL, UPDATE_PASSWORD and CONFIGURE_TOTP
+     * (authenticator enrolment, required by the realm for internal roles) pending and the given internal realm role mapped; returns its id. Throws KeycloakUserExistsException on 409. Does not send
      * the email (call sendSetPasswordEmail). If the role mapping fails the user is deleted again.
      */
     String createInternalUser(String email, String firstName, String lastName, String role);

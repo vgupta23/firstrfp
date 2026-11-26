@@ -32,6 +32,8 @@ public class KeycloakAdminClientImpl implements KeycloakAdminClient {
 
     private static final Logger log = LoggerFactory.getLogger(KeycloakAdminClientImpl.class);
     private static final List<String> ACTIONS = List.of("VERIFY_EMAIL", "UPDATE_PASSWORD");
+    /** Internal users (sme/legal/admin) must also enrol an authenticator: the realm requires OTP for those roles. */
+    private static final List<String> INTERNAL_ACTIONS = List.of("VERIFY_EMAIL", "UPDATE_PASSWORD", "CONFIGURE_TOTP");
     private static final String VENDOR_ROLE = "vendor_role";
     static final Set<String> INTERNAL_ROLES = Set.of("sme_role", "legal_role", "admin_role");
     private static final int ROLE_PAGE_SIZE = 100;
@@ -66,7 +68,7 @@ public class KeycloakAdminClientImpl implements KeycloakAdminClient {
 
     @Override
     public String createVendorUser(String email, String firstName, String lastName) {
-        String id = createUser(email, firstName, lastName);
+        String id = createUser(email, firstName, lastName, ACTIONS);
         try {
             mapVendorRole(id);
         } catch (RuntimeException e) {
@@ -80,7 +82,7 @@ public class KeycloakAdminClientImpl implements KeycloakAdminClient {
         return id;
     }
 
-    private String createUser(String email, String firstName, String lastName) {
+    private String createUser(String email, String firstName, String lastName, List<String> requiredActions) {
         Map<String, Object> user = Map.of(
                 "username", email,
                 "email", email,
@@ -88,7 +90,7 @@ public class KeycloakAdminClientImpl implements KeycloakAdminClient {
                 "lastName", lastName,
                 "enabled", true,
                 "emailVerified", false,
-                "requiredActions", ACTIONS);
+                "requiredActions", requiredActions);
         ResponseEntity<Void> res;
         try {
             res = http.post()
@@ -172,7 +174,7 @@ public class KeycloakAdminClientImpl implements KeycloakAdminClient {
         if (!INTERNAL_ROLES.contains(role)) {
             throw new IllegalArgumentException("Not an internal role: " + role);
         }
-        String id = createUser(email, firstName, lastName);
+        String id = createUser(email, firstName, lastName, INTERNAL_ACTIONS);
         try {
             addRoles(id, Set.of(role));
         } catch (RuntimeException e) {
