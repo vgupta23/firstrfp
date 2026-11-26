@@ -42,7 +42,8 @@
     "T26",
     "T27",
     "T28",
-    "T16"
+    "T16",
+    "T29"
   ],
   "tasks": {
     "T1": {
@@ -352,6 +353,16 @@
       "fix_rounds": 0,
       "tests": "docs verified against code by an independent review (65 endpoints, 38 transitions, 14 tables, 40+ settings)",
       "notes": "Review found only five wording corrections, applied. Ran concurrently with Task 16, so the elapsed times of T28 and T16 overlap and are not additive."
+    },
+    "T29": {
+      "name": "Scrub dev credentials and personal email from repo and history (user request)",
+      "commits": [
+        "c2872f9",
+        "ca36bc6"
+      ],
+      "fix_rounds": 0,
+      "tests": "e2e 16/16, backend 452, keycloak ITs 12/12, frontend 457",
+      "notes": "Per-install generated secrets replace all committed defaults; git history rewritten afterwards (old values redacted, author email replaced by the GitHub noreply address)."
     }
   }
 }
