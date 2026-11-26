@@ -30,6 +30,8 @@ import org.springframework.stereotype.Component;
 public class ClamAvScanner implements VirusScanner {
 
     private static final Logger log = LoggerFactory.getLogger(ClamAvScanner.class);
+    /** Anchored: exactly "stream: <signature> FOUND", no substring matching on arbitrary text. */
+    private static final java.util.regex.Pattern FOUND = java.util.regex.Pattern.compile("stream: \\S+ FOUND");
     private static final int CHUNK = 64 * 1024;
     private static final int MAX_REPLY = 4096;
     /** Closes sockets whose peer stalls on a write (the socket read timeout only covers reads). */
@@ -113,7 +115,7 @@ public class ClamAvScanner implements VirusScanner {
         if ("stream: OK".equals(reply)) {
             return ScanResult.CLEAN;
         }
-        if (reply.startsWith("stream:") && reply.endsWith(" FOUND")) {
+        if (FOUND.matcher(reply).matches()) {
             return ScanResult.INFECTED;
         }
         log.warn("Unexpected ClamAV reply: {}", reply.length() > 200 ? reply.substring(0, 200) : reply);

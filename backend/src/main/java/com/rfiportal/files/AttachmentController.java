@@ -71,4 +71,11 @@ public class AttachmentController {
             @RequestParam("file") MultipartFile file) {
         return service.uploadResponseFile(me, id, file);
     }
+
+    @DeleteMapping("/api/vendor/rfis/{id}/response/attachments/{fileId}")
+    @PreAuthorize("hasRole('VENDOR_ROLE')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteResponseFile(CurrentUser me, @PathVariable UUID id, @PathVariable UUID fileId) {
+        service.deleteResponseFile(me, id, fileId);
+    }
 }

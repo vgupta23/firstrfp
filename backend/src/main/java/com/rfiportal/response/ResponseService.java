@@ -1,5 +1,6 @@
 package com.rfiportal.response;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.rfiportal.audit.AuditService;
 import com.rfiportal.common.JsonInput;
 import com.rfiportal.files.AttachmentOwner;
@@ -69,7 +70,9 @@ public class ResponseService {
     @Transactional
     public OwnResponse submitOrUpdate(CurrentUser me, UUID rfiId, String answersJson) {
         Vendor vendor = qualifiedVendorForUpdate(me);
-        String normalised = normalise(answersJson);
+        JsonNode answers = JsonInput.parseObject(answersJson, MAX_ANSWERS_BYTES, "answersJson");
+        requireFileShapesAreReferences(answers);
+        String normalised = answers.toString();
         Rfi rfi = rfis.findForUpdate(rfiId).orElseThrow(ResponseService::rfiNotFound);
         if (rfi.getStatus() == RfiStatus.CLOSED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This RFI is closed");
@@ -169,8 +172,23 @@ public class ResponseService {
         }
     }
 
-    private static String normalise(String answersJson) {
-        return JsonInput.parseObject(answersJson, MAX_ANSWERS_BYTES, "answersJson").toString();
+    private static final java.util.regex.Pattern EXACT_REF = java.util.regex.Pattern.compile(
+            "attachment:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+
+    /** A file answer ({content} with name/type) may only carry an "attachment:&lt;uuid&gt;" reference: no data: or http URLs. */
+    private static void requireFileShapesAreReferences(JsonNode node) {
+        if (node.isObject()) {
+            if (node.has("content") && (node.has("name") || node.has("type"))) {
+                JsonNode c = node.get("content");
+                if (!c.isTextual() || !EXACT_REF.matcher(c.asText()).matches()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "File answers may only refer to files uploaded for this RFI");
+                }
+            }
+        }
+        for (JsonNode child : node) {
+            requireFileShapesAreReferences(child);
+        }
     }
 
     private static ResponseStatusException rfiNotFound() {

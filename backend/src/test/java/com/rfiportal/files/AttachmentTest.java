@@ -592,4 +592,104 @@ class AttachmentTest extends WorkflowTestSupport {
         MockMultipartFile f = new MockMultipartFile("file", "a.pdf", "application/pdf", PDF);
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> storage.save("../escape", f));
     }
+
+    // ---- vendor deletion of response files
+
+    private ResultActions deleteResp(UUID rfi, RequestPostProcessor who, UUID file) throws Exception {
+        return mvc.perform(delete("/api/vendor/rfis/" + rfi + "/response/attachments/" + file).with(who));
+    }
+
+    @Test
+    void vendorDeletesOwnUnreferencedFile_andQuotaIsFreed() throws Exception {
+        UUID rfi = publishedRfi();
+        TestVendor v = qualified();
+        UUID first = null;
+        for (int i = 0; i < 10; i++) {
+            UUID f = respFile(rfi, v);
+            if (first == null) {
+                first = f;
+            }
+        }
+        uploadResp(rfi, v.caller(), "x.pdf", "application/pdf", PDF).andExpect(status().isBadRequest());
+        String path = jdbc.queryForObject("select storage_path from attachments where id = ?", String.class, first);
+        Path file = Path.of(storageDir).toAbsolutePath().normalize().resolve(path);
+        assertThat(file).exists();
+
+        deleteResp(rfi, v.caller(), first).andExpect(status().isNoContent());
+        assertThat(file).doesNotExist();
+        assertThat(rows("RESPONSE", rfi)).isEqualTo(9);
+        assertThat(jdbc.queryForObject("select count(*) from audit_log where action = 'ATTACHMENT_DELETED' "
+                + "and entity_id = ? and actor_id = ?", Integer.class, first.toString(), v.userId())).isEqualTo(1);
+        uploadResp(rfi, v.caller(), "again.pdf", "application/pdf", PDF).andExpect(status().isCreated());
+        deleteResp(rfi, v.caller(), first).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void referencedFile_cannotBeDeleted_409_untilTheReferenceIsSavedAway() throws Exception {
+        UUID rfi = publishedRfi();
+        TestVendor v = qualified();
+        UUID f = respFile(rfi, v);
+        saveResponse(rfi, v.caller(), "{\"q1\":[{\"name\":\"a.pdf\",\"content\":\"attachment:" + f + "\"}]}")
+                .andExpect(status().isOk());
+        deleteResp(rfi, v.caller(), f).andExpect(status().isConflict());
+        assertThat(rows("RESPONSE", rfi)).isEqualTo(1);
+        saveResponse(rfi, v.caller(), "{\"q1\":[]}").andExpect(status().isOk());
+        deleteResp(rfi, v.caller(), f).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void deleteResponseFile_otherVendorsOrRfiOrUnknownFile_404() throws Exception {
+        UUID rfi = publishedRfiWithAttachment();
+        UUID rfiFile = jdbc.queryForObject("select id from attachments where owner_id = ?", UUID.class, rfi);
+        TestVendor a = qualified();
+        TestVendor b = qualified();
+        UUID mine = respFile(rfi, a);
+        deleteResp(rfi, b.caller(), mine).andExpect(status().isNotFound());
+        deleteResp(rfi, a.caller(), rfiFile).andExpect(status().isNotFound());
+        deleteResp(rfi, a.caller(), UUID.randomUUID()).andExpect(status().isNotFound());
+        deleteResp(UUID.randomUUID(), a.caller(), mine).andExpect(status().isNotFound());
+        deleteResp(publishedRfi(), a.caller(), mine).andExpect(status().isNotFound()); // wrong RFI for that file
+        deleteResp(rfi, newVendor("sub-att-del-uq-" + UUID.randomUUID(), "DOCS_SUBMITTED").caller(), mine)
+                .andExpect(status().isNotFound());
+        deleteResp(rfi, sme(), mine).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/vendor/rfis/" + rfi + "/response/attachments/" + mine)).andExpect(status().isUnauthorized());
+        assertThat(rows("RESPONSE", rfi)).isEqualTo(1);
+    }
+
+    @Test
+    void deleteResponseFile_notWhenRfiIsClosedOrPastDeadline() throws Exception {
+        UUID rfi = publishedRfi();
+        TestVendor v = qualified();
+        UUID f = respFile(rfi, v);
+        jdbc.update("update rfis set close_at = now() - interval '1 hour' where id = ?", rfi);
+        deleteResp(rfi, v.caller(), f).andExpect(status().isConflict());
+        jdbc.update("update rfis set close_at = now() + interval '1 day', status = 'CLOSED' where id = ?", rfi);
+        deleteResp(rfi, v.caller(), f).andExpect(status().isConflict());
+        jdbc.update("update rfis set status = 'DRAFT' where id = ?", rfi);
+        deleteResp(rfi, v.caller(), f).andExpect(status().isNotFound());
+        assertThat(rows("RESPONSE", rfi)).isEqualTo(1);
+    }
+
+    // ---- file-shaped answers
+
+    @Test
+    void responseSave_fileShapedAnswersMustBeExactAttachmentReferences() throws Exception {
+        UUID rfi = publishedRfi();
+        TestVendor v = qualified();
+        UUID mine = respFile(rfi, v);
+        for (String content : new String[] {"\"data:application/pdf;base64,AAAA\"", "\"http://evil.example/x\"",
+                "\"https://evil.example/x\"", "\"attachment:" + mine + "/../x\"", "\"x attachment:" + mine + "\"",
+                "\"\"", "42", "null", "{\"a\":1}"}) {
+            saveResponse(rfi, v.caller(), "{\"q1\":[{\"name\":\"a.pdf\",\"type\":\"application/pdf\",\"content\":" + content + "}]}")
+                    .andExpect(status().isBadRequest());
+            // also when nested (dynamic panel) and when only a type is present
+            saveResponse(rfi, v.caller(), "{\"p\":[{\"q\":{\"type\":\"x\",\"content\":" + content + "}}]}")
+                    .andExpect(status().isBadRequest());
+        }
+        saveResponse(rfi, v.caller(), "{\"q1\":[{\"name\":\"a.pdf\",\"type\":\"application/pdf\",\"content\":\"attachment:"
+                + mine.toString().toUpperCase() + "\"}]}").andExpect(status().isOk());
+        // objects that are not file-shaped are untouched
+        saveResponse(rfi, v.caller(), "{\"q1\":{\"content\":\"free text\"},\"q2\":{\"name\":\"n\"}}")
+                .andExpect(status().isOk());
+    }
 }

@@ -145,4 +145,33 @@ class ClamAvScannerTest {
         ClamAvScanner small = new ClamAvScanner("localhost", port, 500, 2_000, 10_000, 1_000);
         assertThat(small.scan(new ByteArrayInputStream(new byte[5_000]))).isEqualTo(ScanResult.UNAVAILABLE);
     }
+
+    @Test
+    void unexpectedOrAmbiguousReplies_areNeverCleanOrInfected() throws Exception {
+        for (String reply : new String[] {"UNKNOWN COMMAND", "stream: OK extra", "stream: OK FOUND", "OK",
+                "stream: Sig.A FOUND ERROR", "lstat() failed: FOUND. ERROR", "stream: two words FOUND", "stream:  FOUND",
+                "stream: ERROR", "FOUND", "Sig FOUND"}) {
+            int port = serve(reply(reply), true);
+            ScanResult r = scanner(port, 5_000).scan(new ByteArrayInputStream("x".getBytes()));
+            // "stream: OK FOUND" is a FOUND line for a signature called OK; every other reply must fail closed
+            assertThat(r).as(reply).isEqualTo(reply.equals("stream: OK FOUND") ? ScanResult.INFECTED : ScanResult.UNAVAILABLE);
+            server.close();
+        }
+    }
+
+    @Test
+    void peerClosingMidStream_isUnavailable() throws Exception {
+        server = new ServerSocket(0);
+        Thread t = new Thread(() -> {
+            try (Socket s = server.accept()) {
+                s.getInputStream().readNBytes(1000); // take some of the stream, then hang up
+            } catch (Exception ignored) {
+                // test server
+            }
+        });
+        t.setDaemon(true);
+        t.start();
+        ClamAvScanner sc = new ClamAvScanner("localhost", server.getLocalPort(), 500, 2_000, 10_000, 100_000_000L);
+        assertThat(sc.scan(new ByteArrayInputStream(new byte[20_000_000]))).isEqualTo(ScanResult.UNAVAILABLE);
+    }
 }

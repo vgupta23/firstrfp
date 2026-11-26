@@ -130,6 +130,39 @@ public class AttachmentService {
         });
     }
 
+    /**
+     * Frees quota: a vendor may delete their own response file while the RFI is open, unless their currently saved
+     * response still refers to it (409). Anything else is a 404, like every other existence-sensitive case.
+     */
+    public void deleteResponseFile(CurrentUser me, UUID rfiId, UUID fileId) {
+        qualifiedVendor(me);
+        requireOpenForResponses(rfis.findById(rfiId).orElseThrow(AttachmentService::rfiNotFound));
+        tx.executeWithoutResult(status -> {
+            Vendor vendor = vendors.findForUpdateByUserId(me.userId()).filter(v -> v.getStatus() == VendorStatus.QUALIFIED)
+                    .orElseThrow(AttachmentService::rfiNotFound);
+            Rfi rfi = rfis.findForUpdate(rfiId).orElseThrow(AttachmentService::rfiNotFound);
+            requireOpenForResponses(rfi);
+            Attachment a = attachments.findByIdAndOwnerTypeAndOwnerId(fileId, AttachmentOwner.RESPONSE, rfiId)
+                    .filter(x -> x.getUploadedBy().equals(me.userId()))
+                    .orElseThrow(AttachmentService::attachmentNotFound);
+            boolean referenced = responses.findByRfiIdAndVendorId(rfiId, vendor.getId())
+                    .map(r -> r.getAnswersJson().toLowerCase(java.util.Locale.ROOT)
+                            .contains("attachment:" + fileId.toString().toLowerCase(java.util.Locale.ROOT)))
+                    .orElse(false);
+            if (referenced) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "This file is part of your saved response; remove it from the answer and save first");
+            }
+            attachments.delete(a);
+            Map<String, Object> detail = new HashMap<>();
+            detail.put("ownerType", a.getOwnerType().name());
+            detail.put("ownerId", a.getOwnerId().toString());
+            detail.put("fileName", a.getOriginalName());
+            audit.record("ATTACHMENT", a.getId(), "ATTACHMENT_DELETED", me.userId(), detail);
+            StorageCleanup.deleteAfterCommit(storage, a.getStoragePath());
+        });
+    }
+
     // ---- download
 
     public record Download(String name, String contentType, long size, InputStream stream) {}

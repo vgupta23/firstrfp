@@ -28,7 +28,7 @@ then logs a WARN at startup and does not scan anything. Never do this in product
     ./mvnw test              # requires Docker (Testcontainers Postgres)
     SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run   # 'dev' profile supplies dev-only RFI_CRYPTO_KEY and Keycloak client secret
     ./mvnw test -Dtest.excluded.groups=none -Dgroups=keycloak   # real-Keycloak tests; needs docker compose up -d keycloak mailpit
-    ./mvnw test -Dtest.excluded.groups=keycloak -Dgroups=slow           # real clamd with the EICAR string; pulls clamav/clamav:1.4 and waits for freshclam (minutes)
+    ./mvnw test -Dtest.excluded.groups=keycloak -Dgroups=slow           # real clamd with the EICAR string; pulls clamav/clamav:1.4.7 and waits for freshclam (minutes)
 
 ## Frontend
 

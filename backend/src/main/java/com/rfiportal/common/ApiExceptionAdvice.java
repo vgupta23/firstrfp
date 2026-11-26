@@ -31,9 +31,9 @@ public class ApiExceptionAdvice {
         return ResponseEntity.status(code).headers(e.getHeaders()).body(body);
     }
 
-    /** The multipart parser's own cap (25 MB per file); reported like every other file-size rejection. */
+    /** The multipart parser's own cap (25 MB per file at most); reported like every other file-size rejection. */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     ResponseEntity<Map<String, Object>> tooLarge(MaxUploadSizeExceededException e, HttpServletRequest request) {
-        return handle(new ResponseStatusException(HttpStatus.BAD_REQUEST, "File exceeds the 25 MB limit"), request);
+        return handle(new ResponseStatusException(HttpStatus.BAD_REQUEST, "The file exceeds the maximum upload size"), request);
     }
 }

@@ -125,6 +125,7 @@ public class VendorService implements VendorQualification {
 
     /** Validates and scans the file first (no locks held), then stores it and the row in one transaction. */
     public DocumentResponse uploadDocument(CurrentUser me, DocumentType type, MultipartFile file) {
+        vendors.findByUserId(me.userId()).orElseThrow(VendorService::vendorNotFound); // cheap precheck, no lock
         String contentType = DocumentValidator.validate(file, MAX_UPLOAD_BYTES);
         String name = DocumentValidator.sanitizeName(file.getOriginalFilename());
         scanGate.requireClean(file);

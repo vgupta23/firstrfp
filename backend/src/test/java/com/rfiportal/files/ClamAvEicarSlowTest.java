@@ -22,7 +22,7 @@ class ClamAvEicarSlowTest {
 
     @Test
     void eicarIsInfected_andCleanContentIsClean() {
-        try (GenericContainer<?> clamd = new GenericContainer<>("clamav/clamav:1.4")
+        try (GenericContainer<?> clamd = new GenericContainer<>("clamav/clamav:1.4.7")
                 .withExposedPorts(3310)
                 .waitingFor(Wait.forLogMessage(".*socket found, clamd started.*\\n", 1)
                         .withStartupTimeout(Duration.ofMinutes(15)))) {
