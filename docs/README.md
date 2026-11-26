@@ -9,7 +9,7 @@
 | [events-jobs-and-emails.md](events-jobs-and-emails.md) | Domain events, who is emailed, scheduled jobs and locks, failure isolation |
 | [configuration.md](configuration.md) | Backend properties, environment variables, frontend build variables, Keycloak realm settings |
 | [development.md](development.md) | Repo layout, running and testing, conventions, adding endpoints and migrations, troubleshooting |
-| [../README.md](../README.md) | Product intro, quick start, deployment, virus scanning and security operations |
+| [../README.md](../README.md) | Product intro, step-by-step install playbook, third-party licensing, deployment, virus scanning and security operations |
 | [superpowers/](superpowers/specs/2026-11-25-rfi-portal-design.md) | Original design, plan, brainstorming and build report (history; the code and these documents win where they differ) |
 | [ui-preview/](ui-preview/) | Screenshots of the application and the Keycloak theme |
 

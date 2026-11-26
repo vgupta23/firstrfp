@@ -29,7 +29,7 @@ rfi-portal/
 ## Prerequisites
 
 Java 21 (the Maven wrapper is included), Node 22 and npm, Docker with Compose v2 (Testcontainers needs it for backend
-tests), and `openssl` for `scripts/gen-env.sh`. About 6 GB of memory for the full stack (ClamAV alone is limited to 3 GB).
+tests), plus `openssl` and `python3` (3.8+) for `scripts/gen-env.sh`. About 6 GB of memory for the full stack (ClamAV alone is limited to 3 GB).
 
 ## Running locally
 

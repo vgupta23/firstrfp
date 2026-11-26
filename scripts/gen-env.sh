@@ -65,6 +65,7 @@ def b32(raw: str) -> str:
 
 # ---- .env: parse, add only what is missing
 env_path = ROOT / ".env"
+first_install = not (ROOT / "keycloak" / "generated" / "rfi-realm.json").exists()
 lines = env_path.read_text().splitlines() if env_path.exists() else []
 values = {}
 for ln in lines:
@@ -298,7 +299,7 @@ os.chmod(dpath, 0o600)
 
 print("gen-env: .env " + ("updated: " + ", ".join(changed) if changed else "unchanged (nothing missing)"))
 print("gen-env: wrote keycloak/generated/rfi-realm.json, frontend/e2e/.env.local, DEFAULTS.md, local-defaults/")
-if changed:
+if changed and not first_install:  # on a first install nothing is running yet, so there is nothing to recreate
     print("gen-env: recreate keycloak (and backend) to apply realm changes: "
           "docker compose --profile app up -d --force-recreate keycloak backend")
 PY
