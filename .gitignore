@@ -13,3 +13,6 @@ backend/data/
 .env
 DEFAULTS.md
 local-defaults/
+frontend/e2e/.env.local
+frontend/test-results/
+frontend/playwright-report/

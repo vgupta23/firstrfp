@@ -1,17 +1,17 @@
 # RFI Portal: Build Time Report
 
-_Generated 2026-11-26T09:13:55-06:00 by `gen_build_report.py` from git history and `task-metrics.json`._
+_Generated 2026-11-26T10:59:57-06:00 by `gen_build_report.py` from git history and `task-metrics.json`._
 
 ## Summary
 
 | Measure | Value |
 |---|---|
 | Brainstorming + design + plan (session start approx. 15:15 to plan commit 15:53, 2026-11-25) | 38m 41s (start time approximate) |
-| Build wall-clock (plan commit to last task commit 2026-11-26 09:12) | 17h 18m |
+| Build wall-clock (plan commit to last task commit 2026-11-26 10:47) | 18h 54m |
 | Minus user pause(s) | 3h 17m |
-| **Build time excluding pauses** | **14h 01m** |
-| Tasks completed | 24 of 26 |
-| Tasks with fix rounds after review | 16 of 24 (total fix rounds: 19) |
+| **Build time excluding pauses** | **15h 37m** |
+| Tasks completed | 27 of 28 |
+| Tasks with fix rounds after review | 18 of 27 (total fix rounds: 21) |
 | Spans flagged as containing idle/sleep time (> 90 min) | T21 (2h 22m), T22 (7h 45m) |
 
 ## Per-task time
@@ -44,7 +44,9 @@ Time per task = last commit of the task minus the last commit of the previous ta
 | T22 | Vendor qualification expiry | 2 | 0 | 11-26 08:26 | 7h 45m | - | **7h 45m** ⚠ | 290 frontend / 351 backend |
 | T23 | Security hardening and retention | 5 | 1 | 11-26 08:55 | 29m 37s | - | **29m 37s** | 293 frontend / 401 backend / 12 real-Keycloak ITs |
 | T24 | Response export (CSV/Excel) | 4 | 1 | 11-26 09:12 | 16m 26s | - | **16m 26s** | 298 frontend / 430 backend |
-| T25 | Deploy: Dockerfiles, compose app profile, Docker Desktop run | - | - | pending | - | - | - | - |
+| T25 | Deploy: Dockerfiles, compose app profile, Docker Desktop run | 3 | 1 | 11-26 09:50 | 38m 37s | - | **38m 37s** | 450 backend; live stack verification |
+| T26 | FirstRFP branding, blue theme and light/dark mode (user request) | 4 | 1 | 11-26 10:34 | 44m 06s | - | **44m 06s** | 388 frontend |
+| T27 | Keycloak login theme (user request) | 2 | 0 | 11-26 10:47 | 12m 42s | - | **12m 42s** | 457 frontend / 451 backend / realm IT 9 |
 | T16 | End-to-end browser test (Playwright) against the deployed stack, and docs | - | - | pending | - | - | - | - |
 
 ⚠ = the span is longer than 90 minutes after removing the known pause; it most likely includes time the machine was asleep or heavily loaded (for example the harness reported about 4.2 hours for the Task 22 implementer overnight). Treat those rows as upper bounds.
@@ -70,6 +72,9 @@ Time per task = last commit of the task minus the last commit of the previous ta
 - **T22 Vendor qualification expiry** (0 fix rounds): Implementer ran about 4.2 h of harness-reported time (machine under load / asleep overnight).
 - **T23 Security hardening and retention** (1 fix round): Review found MFA bypass via admin-cli direct grant.
 - **T24 Response export (CSV/Excel)** (1 fix round): Review found a formula-injection bypass in the export sanitiser (invisible characters hid a leading '='); fixed with round-trip tests on the real CSV/XLSX bytes.
+- **T25 Deploy: Dockerfiles, compose app profile, Docker Desktop run** (1 fix round): Deployed full stack to Docker Desktop (6 healthy services). Review found a rate-limit bypass via a spoofable forwarded-address header and services published on all network interfaces; both fixed.
+- **T26 FirstRFP branding, blue theme and light/dark mode (user request)** (1 fix round): FirstRFP branding, blue theme, light/dark mode, dune logo. Review found double logo, contradictory toggle announcement, form-designer isolation and wordmark announced twice; all fixed and verified with authenticated screenshots from real logins.
+- **T27 Keycloak login theme (user request)** (0 fix rounds): Keycloak login theme (light/dark by OS preference); verified with real logins and screenshots.
 
 ## Method and caveats
 

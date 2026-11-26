@@ -35,6 +35,7 @@
     "T24",
     "T25",
     "T26",
+    "T27",
     "T16"
   ],
   "tasks": {
@@ -310,10 +311,25 @@
     },
     "T26": {
       "name": "FirstRFP branding, blue theme and light/dark mode (user request)",
-      "commits": [],
+      "commits": [
+        "d859885",
+        "7a31df9",
+        "113f2e3",
+        "e52e361"
+      ],
+      "fix_rounds": 1,
+      "tests": "388 frontend",
+      "notes": "FirstRFP branding, blue theme, light/dark mode, dune logo. Review found double logo, contradictory toggle announcement, form-designer isolation and wordmark announced twice; all fixed and verified with authenticated screenshots from real logins."
+    },
+    "T27": {
+      "name": "Keycloak login theme (user request)",
+      "commits": [
+        "5809ab5",
+        "2653947"
+      ],
       "fix_rounds": 0,
-      "tests": "",
-      "notes": ""
+      "tests": "457 frontend / 451 backend / realm IT 9",
+      "notes": "Keycloak login theme (light/dark by OS preference); verified with real logins and screenshots."
     }
   }
 }
