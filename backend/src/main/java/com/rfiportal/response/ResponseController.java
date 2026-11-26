@@ -88,13 +88,20 @@ public class ResponseController {
     public ResponseEntity<InputStreamResource> export(CurrentUser me, @PathVariable UUID id,
             @RequestParam(required = false) String format) throws IOException {
         ResponseExportService.Export e = exports.export(me, id, format);
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.attachment().filename(e.filename()).build().toString())
-                .header("X-Content-Type-Options", "nosniff")
-                .header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .contentType(MediaType.parseMediaType(e.contentType()))
-                .contentLength(Files.size(e.file()))
-                .body(new InputStreamResource(Files.newInputStream(e.file(), StandardOpenOption.DELETE_ON_CLOSE)));
+        try {
+            long size = Files.size(e.file());
+            java.io.InputStream in = Files.newInputStream(e.file(), StandardOpenOption.DELETE_ON_CLOSE);
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            ContentDisposition.attachment().filename(e.filename()).build().toString())
+                    .header("X-Content-Type-Options", "nosniff")
+                    .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                    .contentType(MediaType.parseMediaType(e.contentType()))
+                    .contentLength(size)
+                    .body(new InputStreamResource(in));
+        } catch (IOException | RuntimeException ex) {
+            Files.deleteIfExists(e.file()); // never leave the export on disk when the body cannot be started
+            throw ex;
+        }
     }
 }

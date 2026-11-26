@@ -84,6 +84,7 @@ public class ResponseExportService {
 
     private record Question(String name, String title) {}
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ResponseExportService.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final DateTimeFormatter AT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneOffset.UTC);
@@ -150,7 +151,8 @@ public class ResponseExportService {
         List<SubmittedResponse> ordered = new ArrayList<>(all);
         ordered.sort(Comparator.comparing(SubmittedResponse::getSubmittedAt)
                 .thenComparing(r -> names.getOrDefault(r.getVendorId(), ""), String.CASE_INSENSITIVE_ORDER)
-                .thenComparing(r -> names.getOrDefault(r.getVendorId(), "")));
+                .thenComparing(r -> names.getOrDefault(r.getVendorId(), ""))
+                .thenComparing(SubmittedResponse::getVendorId));
 
         Set<UUID> usedVersions = ordered.stream().map(SubmittedResponse::getVersionId).filter(java.util.Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -167,11 +169,19 @@ public class ResponseExportService {
             }
         }
         List<String> names2 = new ArrayList<>(titlesByName.keySet());
-        if (names2.size() > MAX_COLUMNS) {
+        boolean truncatedColumns = names2.size() > MAX_COLUMNS;
+        if (truncatedColumns) {
+            log.warn("Response export for RFI {} has {} question columns; only the first {} are exported", rfiId,
+                    names2.size(), MAX_COLUMNS);
             names2 = names2.subList(0, MAX_COLUMNS);
+        } else if (names2.isEmpty() && !ordered.isEmpty()) {
+            log.warn("Response export for RFI {} found no readable question columns", rfiId);
         }
         List<String> header = new ArrayList<>(FIXED);
         header.addAll(headers(names2, titlesByName));
+        if (truncatedColumns) {
+            header.add("[columns truncated]");
+        }
 
         try (RowSink sink = format == Format.CSV ? new CsvSink(file) : new XlsxSink(file)) {
             sink.header(header.stream().map(CellSanitizer::cell).toList());
@@ -184,6 +194,9 @@ public class ResponseExportService {
                 JsonNode answers = parse(r.getSubmittedJson());
                 for (String name : names2) {
                     row.add(answerCell(answers, name));
+                }
+                if (truncatedColumns) {
+                    row.add("");
                 }
                 sink.row(row.stream().map(CellSanitizer::cell).toList());
             }
@@ -386,6 +399,7 @@ public class ResponseExportService {
     private static final class XlsxSink implements RowSink {
         private final Path file;
         private final SXSSFWorkbook wb = new SXSSFWorkbook(100);
+        { wb.setCompressTempFiles(true); }
         private final SXSSFSheet sheet = wb.createSheet("Responses");
         private int rowNo;
 

@@ -8,7 +8,7 @@ package com.rfiportal.response;
 final class CellSanitizer {
 
     static final int MAX_CELL = 32_000;
-    static final String TRUNCATED = "… [truncated]";
+    static final String TRUNCATED = "\u2026 [truncated]";
 
     private CellSanitizer() {}
 
@@ -18,7 +18,7 @@ final class CellSanitizer {
             return "";
         }
         String cleaned = clean(value);
-        return dangerous(value) ? "'" + cleaned : cleaned;
+        return dangerous(cleaned) ? "'" + cleaned : cleaned;
     }
 
     /** {@link #safe} plus the 32,000 character cap (Excel's limit is 32,767) with a trailing marker. */
@@ -51,8 +51,8 @@ final class CellSanitizer {
     /** Whitespace, control and invisible format characters a spreadsheet may skip before reading a formula. */
     private static boolean ignorable(char c) {
         return Character.isWhitespace(c) || Character.isSpaceChar(c) || Character.isISOControl(c)
-                || c == '﻿' || c == '­' || (c >= '​' && c <= '‏') || (c >= '‪' && c <= '‮')
-                || (c >= '⁠' && c <= '⁤') || (c >= '⁦' && c <= '⁩') || c == '؜';
+                || c == '\uFEFF' || c == '\u180E' || c == '\u00AD' || (c >= '\u200B' && c <= '\u200F') || (c >= '\u202A' && c <= '\u202E')
+                || (c >= '\u2060' && c <= '\u2064') || (c >= '\u2066' && c <= '\u2069') || c == '\u061C';
     }
 
     private static String clean(String v) {

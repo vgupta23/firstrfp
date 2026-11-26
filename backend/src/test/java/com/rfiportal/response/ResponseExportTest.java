@@ -281,6 +281,63 @@ class ResponseExportTest extends WorkflowTestSupport {
     }
 
     @Test
+    void removableCharsBeforeLeader_cannotBypassNeutralisation_inCsvAndXlsx() throws Exception {
+        String[] prefixes = {"\uFFFF", "\uFFFE", "\u180E", "\u200B\uFFFF\t", "\uFEFF\uFFFE ", "\uFFFF\u180E\u200B"};
+        String[] leaders = {"=1+1", "+1", "-1", "@A1"};
+        for (String pre : prefixes) {
+            for (String lead : leaders) {
+                String bad = pre + lead;
+                String quoted = json.writeValueAsString(bad);
+                String titled = "{\"type\":\"text\",\"name\":\"a\",\"title\":" + quoted + "}";
+                UUID rfi = rfiWith(survey(titled, q("b", "B")));
+                submitted(rfi, versionId(rfi, 1), bad, "{\"b\":" + quoted + "}", T0);
+                for (List<List<String>> t : List.of(csv(rfi), xlsx(rfi))) {
+                    assertInert(t.get(1).get(0));
+                    assertInert(t.get(0).get(3));
+                    assertInert(t.get(1).get(4));
+                    assertThat(t.get(1).get(0)).startsWith("'");
+                    assertThat(t.get(0).get(3)).startsWith("'");
+                    assertThat(t.get(1).get(4)).startsWith("'");
+                }
+            }
+        }
+    }
+
+    private static void assertInert(String out) {
+        if (out.startsWith("'")) {
+            return;
+        }
+        int i = 0;
+        while (i < out.length() && (Character.isWhitespace(out.charAt(i)) || Character.isSpaceChar(out.charAt(i))
+                || Character.isISOControl(out.charAt(i)) || "\uFEFF\u00AD\u180E\u061C".indexOf(out.charAt(i)) >= 0
+                || (out.charAt(i) >= '\u200B' && out.charAt(i) <= '\u200F')
+                || (out.charAt(i) >= '\u2060' && out.charAt(i) <= '\u2064'))) {
+            i++;
+        }
+        assertThat(i < out.length() ? "=+-@".indexOf(out.charAt(i)) : -1).as("emitted: " + out).isNegative();
+        assertThat(out.isEmpty() || (out.charAt(0) != '\t' && out.charAt(0) != '\r')).isTrue();
+    }
+
+    @Test
+    void cellSanitizer_propertyOverRemovableSet() {
+        List<Character> removable = new ArrayList<>(List.of('\uFFFE', '\uFFFF', '\u0000', '\u0001', '\u001F', '\u007F', '\u0085', '\uD800', '\uDC00', '\u180E'));
+        String[] leaders = {"=", "+", "-", "@"};
+        for (char r : removable) {
+            for (char r2 : removable) {
+                for (String l : leaders) {
+                    String out = CellSanitizer.safe("" + r + r2 + l + "cmd");
+                    assertInert(out);
+                    assertThat(CellSanitizer.cell("" + r + l + "x")).satisfies(ResponseExportTest::assertInert);
+                }
+            }
+        }
+        assertThat(CellSanitizer.safe("\uFFFF=HYPERLINK(1)")).isEqualTo("'=HYPERLINK(1)");
+        assertThat(CellSanitizer.safe("\uFFFE+1")).isEqualTo("'+1");
+        assertThat(CellSanitizer.safe("\uD800=1")).isEqualTo("'=1");
+        assertThat(CellSanitizer.cell("=" + "x".repeat(40_000))).startsWith("'=").hasSize(32_000);
+    }
+
+    @Test
     void xmlInvalidCharacters_areStrippedForXlsx() throws Exception {
         UUID rfi = rfiWith(survey(q("q1", "One")));
         submitted(rfi, versionId(rfi, 1), "Alp\u0001ha", "{\"q1\":\"a\\u0001b\\u0008c\\u001fd\"}", T0);
