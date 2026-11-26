@@ -285,3 +285,9 @@ advisory lock so several instances do not overlap) applies:
 
 ClamAV must run in every real environment. With `RFI_CLAMAV_ENABLED=false` the backend refuses to start unless the active
 Spring profile is `dev` or `test`, or `RFI_CLAMAV_ALLOW_DISABLED=true` is set explicitly (a deliberate, logged decision).
+
+## License
+
+This project is released under the [MIT License](LICENSE).
+
+The license covers this repository's own code and documentation. Third-party dependencies keep their own licenses. In particular, SurveyJS Survey Creator (the form designer) is commercial software: it runs here in trial mode, and production use needs a SurveyJS license. Its license key is supplied at build time (see "Deploy to Docker Desktop") and must never be committed.
