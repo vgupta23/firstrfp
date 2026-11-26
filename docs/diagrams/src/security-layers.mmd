@@ -1,0 +1,34 @@
+flowchart TB
+  req["Request from browser"]
+  subgraph L1["1. Edge: nginx (SPA responses)"]
+    n1["CSP script-src self, X-Frame-Options DENY, nosniff,<br/>Referrer-Policy no-referrer, Permissions-Policy<br/>index.html never cached, server_tokens off"]
+    n2["/api/ proxy: X-Forwarded-For overwritten, 30 MB body limit,<br/>/actuator/ returns 404 on the public port"]
+  end
+  subgraph L2["2. Servlet and Spring Security chain"]
+    f1["NulParameterFilter: 400 on U+0000 in query or form parameters"]
+    f2["CORS allow-list (no credentials), stateless, CSRF off (bearer tokens only)"]
+    f3["Resource server: RS256 only, iss, exp/nbf, azp allow-list"]
+    f4["Role mapping realm_access.roles to ROLE_*, UserSyncFilter"]
+    f5["URL rules: /api/admin/** needs ADMIN_ROLE, registration POST is public,<br/>everything else authenticated"]
+    f6["API response headers: CSP default-src none, nosniff, DENY, no-store"]
+  end
+  subgraph L3["3. Application"]
+    m1["@PreAuthorize per endpoint (method security)"]
+    m2["Service checks: ownership, state machine under row locks,<br/>vendor actively qualified, 404 instead of 403 for hidden data"]
+    m3["Strict input: DTO validation, NulRejectingModule, JsonInput<br/>(no duplicate keys, bounded size and depth, no NUL)"]
+    m4["Rate limits: registration per IP, clarification asks per vendor"]
+    m5["Uploads: type, size and signature checks, ClamAV fail closed"]
+    m6["Curated errors: status, error, message, path"]
+  end
+  subgraph L4["4. Data"]
+    d1["Tax ID AES-256-GCM at rest + HMAC hash + last4 only in API"]
+    d2["audit_log append-only (triggers block UPDATE, DELETE, TRUNCATE)"]
+    d3["Retention job: purge rejected-vendor documents, flag old RFIs"]
+  end
+  subgraph L5["5. Identity: Keycloak"]
+    k1["MFA TOTP for sme_role, legal_role, admin_role"]
+    k2["Brute-force lockout, 12-character password policy, 5 min access tokens"]
+    k3["Direct grants disabled, PKCE S256 for the SPA client"]
+  end
+  req --> L1 --> L2 --> L3 --> L4
+  L5 -. issues tokens validated in L2 .-> L2

@@ -1,0 +1,45 @@
+sequenceDiagram
+  autonumber
+  actor V as Visitor
+  participant SPA as SPA /register
+  participant API as Backend (rate limiter, controller)
+  participant Q as registration executor (pool 2, queue 50)
+  participant KC as Keycloak admin API
+  participant DB as PostgreSQL
+  participant M as Mailpit (SMTP)
+
+  V->>SPA: fill company, owners, authority contact
+  SPA->>API: POST /api/public/vendor-registration
+  alt more than 5 requests per hour from this IP
+    API-->>SPA: 429 too_many_requests + Retry-After
+  else invalid body
+    API-->>SPA: 400 validation_failed + field names
+  else queue full
+    API-->>SPA: 503 temporarily unavailable
+  else accepted
+    API->>Q: enqueue work
+    API-->>SPA: 202 constant message (same for every outcome)
+  end
+  Note over Q: per-email striped lock, runs asynchronously
+  Q->>DB: tax id hash already registered?
+  alt duplicate tax id
+    Q->>Q: log and stop (nothing visible to the caller)
+  else local users row exists for the email
+    opt Keycloak user still has pending actions and is older than resend-min-age (1 m)
+      Q->>KC: execute-actions-email again
+    end
+  else Keycloak user exists and is not a deletable orphan
+    Q->>Q: log and stop
+  else proceed
+    opt orphan: pending actions, vendor_role only, no local row, older than 24 h
+      Q->>KC: delete the orphaned user
+    end
+    Q->>KC: create user (VERIFY_EMAIL, UPDATE_PASSWORD) and map vendor_role
+    Q->>DB: one transaction: users, vendors (tax id AES-GCM + HMAC hash), owners
+    alt DB write fails
+      Q->>KC: delete the just-created user (compensation)
+    else ok
+      Q->>KC: execute-actions-email (link lifespan 24 h)
+      KC->>M: verify email and set password message
+    end
+  end

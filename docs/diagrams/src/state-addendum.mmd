@@ -1,0 +1,8 @@
+stateDiagram-v2
+  [*] --> DRAFT: owner SME creates (RFI must be PUBLISHED)
+  DRAFT --> DRAFT: edit, attach, delete files
+  DRAFT --> LEGAL_REVIEW: owner SME submits
+  LEGAL_REVIEW --> PUBLISHED: Legal approves (applies new_close_at if set)
+  LEGAL_REVIEW --> DRAFT: Legal returns with comment
+  DRAFT --> [*]: owner SME deletes
+  PUBLISHED --> [*]

@@ -1,0 +1,24 @@
+sequenceDiagram
+  autonumber
+  actor SME as SME (owner)
+  participant API as RfiWorkflowService
+  participant DB as PostgreSQL
+  participant EV as Spring event bus
+  participant NS as NotificationService
+  participant EX as notify executor (pool 2, queue 200)
+  participant SMTP as SMTP
+
+  SME->>API: POST /api/rfis/{id}/publish
+  API->>DB: BEGIN, SELECT rfis FOR UPDATE
+  API->>API: owner check, Action PUBLISH requires status APPROVED, closeAt in the future
+  API->>DB: status=PUBLISHED, published_at, audit_log RFI_PUBLISHED
+  API->>EV: publishEvent(RfiPublished)
+  API->>DB: COMMIT
+  EV-->>NS: AFTER_COMMIT listener on(RfiPublished)
+  NS->>EX: dispatch (never blocks the request)
+  API-->>SME: 200 RFI (PUBLISHED)
+  EX->>DB: load RFI, select emails of actively QUALIFIED vendors
+  loop each distinct recipient
+    EX->>SMTP: one message "[RFI Portal] RFI-yyyy-nnnn published and open for responses: title"
+    Note over EX,SMTP: a failed recipient is logged and skipped, the rest still go out
+  end

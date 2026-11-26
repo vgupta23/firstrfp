@@ -1,0 +1,6 @@
+stateDiagram-v2
+  [*] --> OPEN: qualified vendor asks (RFI PUBLISHED, before deadline)
+  OPEN --> ANSWERED: owner SME answers with anonymised question text
+  ANSWERED --> ANSWERED: owner SME edits the published answer
+  ANSWERED --> UNPUBLISHED: Legal unpublishes (reason required)
+  UNPUBLISHED --> ANSWERED: owner SME answers again (vendors emailed again)

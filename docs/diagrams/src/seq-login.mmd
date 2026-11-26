@@ -1,0 +1,34 @@
+sequenceDiagram
+  autonumber
+  actor U as User
+  participant SPA as SPA (oidc-client-ts)
+  participant KC as Keycloak (browser URL :8180)
+  participant NG as nginx (/api/)
+  participant API as Backend
+  participant JW as Keycloak JWKS (internal URL keycloak:8080)
+  participant DB as PostgreSQL
+
+  U->>SPA: open protected route
+  SPA->>KC: authorize request: response_type=code, code_challenge (S256, PKCE), scope openid profile email
+  KC->>U: login form (browser-role-otp flow)
+  U->>KC: username and password
+  alt user holds sme_role, legal_role or admin_role
+    KC->>U: TOTP form (or CONFIGURE_TOTP enrolment on first login)
+    U->>KC: one-time code
+  else vendor_role only
+    Note over KC: no OTP step
+  end
+  KC-->>SPA: redirect /auth/callback?code=...
+  SPA->>KC: token request with code_verifier
+  KC-->>SPA: access token (5 min lifespan) and id token, renewed silently via /auth/silent
+  Note over SPA: tokens kept in sessionStorage only
+  SPA->>NG: GET /api/me with Authorization Bearer
+  NG->>API: proxy
+  API->>JW: fetch signing keys (cached), only when KEYCLOAK_JWK_SET_URI is set
+  API->>API: verify RS256 signature, iss equals KEYCLOAK_ISSUER_URI, exp/nbf, azp in rfi.security.allowed-azp
+  API->>API: map realm_access.roles to ROLE_SME_ROLE, ROLE_LEGAL_ROLE, ...
+  API->>DB: UserSyncFilter upserts users row by keycloak_sub (updates email)
+  API->>API: method security, @PreAuthorize
+  API-->>SPA: 200 userId, email, roles
+  SPA->>SPA: landingFor(roles): legal and sme /rfis, admin /admin, vendor /vendor
+  Note over API,SPA: invalid or foreign-client token gives 401, SPA loop guard allows one login redirect per 30 s

@@ -1,0 +1,31 @@
+sequenceDiagram
+  autonumber
+  actor U as Uploader
+  participant NG as nginx (30 MB body limit, streaming)
+  participant API as AttachmentService
+  participant GATE as UploadScanGate
+  participant CL as ClamAV clamd :3310
+  participant ST as Storage (uploads volume)
+  participant DB as PostgreSQL
+
+  U->>NG: POST multipart file
+  NG->>API: proxy (request buffering off)
+  API->>DB: cheap pre-check of permission and state (no locks)
+  API->>API: AttachmentRules: size, extension, declared type, magic bytes (OOXML zip sanity, CSV text)
+  API->>GATE: requireClean(file)
+  GATE->>CL: zINSTREAM chunks
+  alt stream: OK
+    CL-->>GATE: CLEAN
+  else signature FOUND
+    CL-->>GATE: INFECTED
+    GATE-->>U: 400 rejected because it contains malware
+  else refused, timeout, over StreamMaxLength
+    CL-->>GATE: UNAVAILABLE
+    GATE-->>U: 503 scanning temporarily unavailable (fail closed)
+  end
+  Note over API,DB: only after CLEAN: short transaction
+  API->>DB: lock rows (RFI, vendor), re-check permission, state and quotas
+  API->>ST: save under server-generated UUID name
+  API->>DB: insert attachments row + audit ATTACHMENT_UPLOADED
+  Note over API,ST: file deleted if the transaction rolls back
+  API-->>U: 201 metadata

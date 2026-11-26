@@ -1,0 +1,150 @@
+erDiagram
+  users {
+    uuid id PK
+    varchar keycloak_sub UK "Keycloak subject"
+    varchar email
+    timestamptz created_at
+  }
+  vendors {
+    uuid id PK
+    uuid user_id FK "nullable"
+    varchar company_name
+    varchar contact_email
+    jsonb profile "addresses"
+    varchar entity_type
+    varchar tax_id_enc "AES-GCM"
+    varchar tax_id_hash UK "HMAC"
+    varchar tax_id_last4
+    varchar status "REGISTERED DOCS_SUBMITTED QUALIFIED REJECTED EXPIRED"
+    timestamptz qualified_until
+    timestamptz expired_at
+    timestamptz expiry_warning_sent_at
+    timestamptz rejected_at
+    text decision_note
+  }
+  vendor_owners {
+    uuid id PK
+    uuid vendor_id FK
+    varchar name
+    varchar title
+    numeric ownership_percent "0 to 100"
+  }
+  vendor_documents {
+    uuid id PK
+    uuid vendor_id FK
+    varchar doc_type "NDA CREDIT_CHECK OTHER"
+    varchar file_name
+    varchar storage_path
+    timestamptz uploaded_at
+  }
+  question_bank {
+    uuid id PK
+    varchar category
+    varchar title
+    text_array tags
+    jsonb question_json
+    boolean active "soft delete"
+    uuid created_by FK
+  }
+  rfis {
+    uuid id PK
+    varchar rfi_number UK "RFI-yyyy-nnnn"
+    varchar title
+    varchar status "DRAFT LEGAL_REVIEW APPROVED PUBLISHED CLOSED"
+    jsonb survey_json "working copy"
+    uuid created_by FK "owner SME"
+    timestamptz close_at
+    timestamptz published_at
+    timestamptz closed_at
+    text last_return_comment
+    boolean purge_eligible
+  }
+  rfi_versions {
+    uuid id PK
+    uuid rfi_id FK
+    int version_no "UK with rfi_id"
+    jsonb survey_json "frozen at approval"
+    uuid approved_by FK
+    timestamptz approved_at
+  }
+  rfi_responses {
+    uuid id PK
+    uuid rfi_id FK
+    uuid vendor_id FK "UK with rfi_id"
+    uuid version_id FK
+    jsonb draft_json
+    jsonb submitted_json
+    varchar status "DRAFT SUBMITTED WITHDRAWN"
+    timestamptz submitted_at
+    boolean purge_eligible
+  }
+  addenda {
+    uuid id PK
+    uuid rfi_id FK
+    int number "UK with rfi_id"
+    varchar title
+    text body
+    timestamptz new_close_at
+    varchar status "DRAFT LEGAL_REVIEW PUBLISHED"
+    uuid created_by FK
+    uuid published_by FK
+    text return_comment
+  }
+  clarifications {
+    uuid id PK
+    uuid rfi_id FK
+    uuid asked_by_vendor_id FK
+    text question_text "staff only"
+    text public_question_text
+    text answer_text
+    varchar status "OPEN ANSWERED UNPUBLISHED"
+    uuid answered_by FK
+    uuid unpublished_by FK
+  }
+  attachments {
+    uuid id PK
+    varchar owner_type "RFI RESPONSE ADDENDUM"
+    uuid owner_id "polymorphic, no FK"
+    varchar original_name
+    varchar storage_path "server-generated UUID name"
+    bigint size_bytes
+    uuid uploaded_by FK
+  }
+  reminder_log {
+    uuid rfi_id PK
+    uuid vendor_id PK
+    varchar kind PK "3D or 1D"
+    timestamptz sent_at
+  }
+  rfi_counter {
+    int year PK
+    int last
+  }
+  audit_log {
+    uuid id PK
+    bigint seq "identity, ordering"
+    timestamptz at
+    uuid actor_id "no FK, null for system"
+    varchar action
+    varchar entity_type
+    varchar entity_id "no FK"
+    jsonb detail
+  }
+
+  users ||--o| vendors : "account of"
+  vendors ||--o{ vendor_owners : has
+  vendors ||--o{ vendor_documents : uploads
+  users ||--o{ rfis : "creates (owner)"
+  users ||--o{ question_bank : creates
+  rfis ||--o{ rfi_versions : "frozen versions"
+  rfis ||--o{ rfi_responses : receives
+  vendors ||--o{ rfi_responses : submits
+  rfi_versions ||--o{ rfi_responses : "answered against"
+  rfis ||--o{ addenda : amended-by
+  rfis ||--o{ clarifications : has
+  vendors ||--o{ clarifications : asks
+  rfis ||--o{ reminder_log : reminded
+  vendors ||--o{ reminder_log : reminded
+  users ||--o{ attachments : uploads
+  rfis ||--o{ attachments : "owner_type RFI"
+  addenda ||--o{ attachments : "owner_type ADDENDUM"

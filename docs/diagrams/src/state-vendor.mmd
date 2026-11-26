@@ -1,0 +1,15 @@
+stateDiagram-v2
+  [*] --> REGISTERED: self-registration (async)
+  REGISTERED --> DOCS_SUBMITTED: vendor uploads NDA and CREDIT_CHECK
+  REJECTED --> DOCS_SUBMITTED: vendor uploads documents again
+  EXPIRED --> DOCS_SUBMITTED: vendor uploads NDA and CREDIT_CHECK AFTER expired_at
+  DOCS_SUBMITTED --> QUALIFIED: Legal qualifies
+  REJECTED --> QUALIFIED: Legal qualifies
+  QUALIFIED --> QUALIFIED: Legal qualifies again (renewal, new qualified_until)
+  DOCS_SUBMITTED --> REJECTED: Legal rejects (note required)
+  QUALIFIED --> REJECTED: Legal rejects (note required)
+  REGISTERED --> QUALIFIED: Legal or Admin pre-vets
+  DOCS_SUBMITTED --> QUALIFIED: Legal or Admin pre-vets
+  REJECTED --> QUALIFIED: Legal or Admin pre-vets
+  EXPIRED --> QUALIFIED: Legal or Admin pre-vets
+  QUALIFIED --> EXPIRED: expiry job, or lazily on a document upload after qualified_until

@@ -1,0 +1,14 @@
+stateDiagram-v2
+  [*] --> DRAFT: first save (PUT .../response)
+  DRAFT --> DRAFT: save again
+  DRAFT --> SUBMITTED: submit (required answers present, RFI open)
+  SUBMITTED --> SUBMITTED: save edits (draft_json changes, submitted_json untouched)
+  SUBMITTED --> SUBMITTED: submit again (re-stamps submitted_at)
+  SUBMITTED --> WITHDRAWN: vendor withdraws (hidden from staff, no email)
+  WITHDRAWN --> DRAFT: vendor saves again
+  WITHDRAWN --> SUBMITTED: vendor submits again
+  note right of SUBMITTED
+    Staff always see submitted_json only.
+    All vendor actions need an actively qualified vendor
+    and an RFI that is PUBLISHED before close_at.
+  end note

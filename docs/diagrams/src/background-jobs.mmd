@@ -1,0 +1,24 @@
+flowchart LR
+  subgraph sched["Spring @Scheduled triggers (fixedDelay)"]
+    s1["RfiDeadlineScheduler<br/>rfi.deadline.job-interval = 60s"]
+    s2["QualificationExpiryScheduler<br/>rfi.vendor.expiry-job-interval = 6h"]
+    s3["RetentionScheduler<br/>rfi.retention.job-interval = 24h<br/>initial-delay 5m"]
+  end
+
+  subgraph jobs["Jobs: one outer transaction holds pg_try_advisory_xact_lock, each item runs REQUIRES_NEW"]
+    j1["RfiDeadlineJob<br/>lock key 7154002"]
+    j2["QualificationExpiryJob<br/>lock key 7154003"]
+    j3["RetentionJob<br/>lock key 7154004"]
+  end
+
+  s1 --> j1
+  s2 --> j2
+  s3 --> j3
+
+  j1 --> a1["1. close PUBLISHED RFIs with close_at in the past<br/>(same CLOSE transition, system actor) and emit RfiClosed"]
+  j1 --> a2["2. RFIs closing within 3 days: insert reminder_log rows (3D or 1D)<br/>for vendors without a SUBMITTED response, emit DeadlineReminders"]
+  j2 --> b1["1. QUALIFIED vendors past qualified_until become EXPIRED<br/>and emit VendorExpired"]
+  j2 --> b2["2. QUALIFIED vendors expiring within 30 days, not yet warned:<br/>set expiry_warning_sent_at, emit QualificationExpiring<br/>and one QualificationsExpiring batch for Legal"]
+  j3 --> c1["1. delete documents and unreferenced response files of vendors<br/>REJECTED longer than 2 years"]
+  j3 --> c2["2. flag CLOSED RFIs older than 7 years purge_eligible (never deletes)"]
+  j3 --> c3["3. sweep RESPONSE attachments older than 30 days that no answer references"]

@@ -1,0 +1,22 @@
+stateDiagram-v2
+  [*] --> DRAFT: SME creates (POST /api/rfis)
+  DRAFT --> LEGAL_REVIEW: SME owner submits (needs at least 1 question)
+  LEGAL_REVIEW --> APPROVED: Legal approves (freezes a new rfi_versions row)
+  LEGAL_REVIEW --> DRAFT: Legal returns with comment (comment required)
+  APPROVED --> LEGAL_REVIEW: owner SME or Legal edits survey or questions (REOPEN_ON_EDIT)
+  APPROVED --> PUBLISHED: SME owner publishes (close_at must be in the future)
+  PUBLISHED --> CLOSED: SME owner closes
+  PUBLISHED --> CLOSED: deadline job at close_at (system actor)
+  CLOSED --> [*]
+  note right of DRAFT
+    Editable by the owner SME or Legal.
+    Deadline can be set while not PUBLISHED or CLOSED.
+  end note
+  note right of LEGAL_REVIEW
+    Only Legal can edit here.
+    Owner SME is blocked (409).
+  end note
+  note right of PUBLISHED
+    Survey frozen. Deadline can only move later
+    (extend, or an approved addendum).
+  end note

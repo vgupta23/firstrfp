@@ -1,0 +1,25 @@
+sequenceDiagram
+  autonumber
+  actor V as Qualified vendor
+  participant API as ResponseService
+  participant DB as PostgreSQL
+  participant EV as Spring event bus
+  participant NS as NotificationService
+  participant SMTP as SMTP
+
+  V->>API: PUT /api/vendor/rfis/{id}/response (draft answers)
+  API->>DB: lock vendor row, check actively qualified, lock RFI row
+  API->>API: RFI must be PUBLISHED and closeAt in the future, strict JSON, file answers only attachment:uuid refs of own uploads
+  API->>DB: upsert draft_json (version = latest approved rfi_versions row), audit
+  V->>API: POST /api/vendor/rfis/{id}/response/submit
+  API->>DB: lock vendor, lock RFI, re-check deadline
+  API->>API: RequiredAnswers.missing(frozen survey, draft) else 400
+  API->>DB: submitted_json = draft_json, status SUBMITTED, audit RESPONSE_SUBMITTED
+  API->>EV: publishEvent(ResponseSubmitted, firstSubmission)
+  API->>DB: COMMIT
+  EV-->>NS: AFTER_COMMIT
+  API-->>V: 200 response (SUBMITTED)
+  NS->>SMTP: confirmation to vendor with stored submission time
+  opt firstSubmission
+    NS->>SMTP: "received a new vendor response" to RFI creator
+  end
