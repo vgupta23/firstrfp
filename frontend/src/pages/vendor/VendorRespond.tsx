@@ -5,6 +5,7 @@ import { ApiError } from '../../api/client';
 import { getVendorResponse, getVendorRfi, saveVendorResponse, vendorKeys } from '../../api/vendor';
 import { ErrorAlert } from '../../components/ErrorAlert';
 import { RetryableLazy } from '../../components/RetryableLazy';
+import { Countdown } from '../../components/Countdown';
 import { formatLocal } from '../../components/formatDate';
 import { parseObject } from '../../components/surveyJson';
 
@@ -72,7 +73,7 @@ export function VendorRespond() {
       {back}
       <h1>{r.title}</h1>
       <p className="muted">
-        {r.rfiNumber} · Deadline: {formatLocal(r.closeAt)}
+        {r.rfiNumber} · Deadline: {formatLocal(r.closeAt)} <Countdown closeAt={r.closeAt} />
       </p>
       {r.description && <p>{r.description}</p>}
       {readOnly && (

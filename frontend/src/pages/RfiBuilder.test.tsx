@@ -18,6 +18,8 @@ vi.mock('../api/rfis', async (orig) => {
     saveSurvey: vi.fn(),
     runWorkflow: vi.fn(),
     promoteQuestion: vi.fn(),
+    setDeadline: vi.fn(),
+    extendDeadline: vi.fn(),
     addBankQuestions: vi.fn(),
     listBank: vi.fn(() => Promise.resolve([])),
     getHistory: vi.fn(() => Promise.resolve([])),
@@ -73,6 +75,81 @@ const btn = (name: RegExp | string) => screen.queryByRole('button', { name });
 const loaded = () => screen.findByTestId('creator');
 
 beforeEach(() => vi.clearAllMocks());
+
+describe('RfiBuilder deadline', () => {
+  const future = () => new Date(Date.now() + 5 * 86_400_000).toISOString();
+
+  it('publishDisabledWithExplanation_whenNoFutureDeadline', async () => {
+    renderBuilder(['sme_role'], rfi('APPROVED'));
+    await loaded();
+    expect(btn('Publish')).toBeDisabled();
+    expect(screen.getByText(/set a response deadline in the future before publishing/i)).toBeInTheDocument();
+  });
+
+  it('publishDisabled_whenDeadlineIsPast', async () => {
+    renderBuilder(['sme_role'], rfi('APPROVED', { closeAt: '2020-01-01T00:00:00Z' }));
+    await loaded();
+    expect(btn('Publish')).toBeDisabled();
+  });
+
+  it('publishEnabled_withFutureDeadline', async () => {
+    renderBuilder(['sme_role'], rfi('APPROVED', { closeAt: future() }));
+    await loaded();
+    expect(btn('Publish')).toBeEnabled();
+    expect(screen.queryByText(/before publishing/i)).toBeNull();
+  });
+
+  it('ownerSetsDeadline_asIsoUtc', async () => {
+    const user = userEvent.setup();
+    const target = new Date(Date.now() + 3 * 86_400_000);
+    target.setSeconds(0, 0);
+    const local = new Date(target.getTime() - target.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+    vi.mocked(rfisApi.setDeadline).mockResolvedValue(rfi('DRAFT', { closeAt: target.toISOString() }));
+    renderBuilder(['sme_role'], rfi('DRAFT'));
+    await loaded();
+    const input = screen.getByLabelText('Response deadline');
+    await user.clear(input);
+    await user.type(input, local);
+    await user.click(btn('Set deadline')!);
+    await waitFor(() => expect(rfisApi.setDeadline).toHaveBeenCalledWith('r1', target.toISOString()));
+  });
+
+  it('legalCanSetDeadline_inReview_butNotOtherSme', async () => {
+    renderBuilder(['legal_role'], rfi('LEGAL_REVIEW'), 'legal-1');
+    await loaded();
+    expect(btn('Set deadline')).toBeInTheDocument();
+  });
+
+  it('otherSmeCannotSetDeadline', async () => {
+    renderBuilder(['sme_role'], rfi('DRAFT'), 'someone-else');
+    await loaded();
+    expect(btn('Set deadline')).toBeNull();
+  });
+
+  it('ownerExtendsPublishedRfi_noSetControl', async () => {
+    const user = userEvent.setup();
+    const current = future();
+    const later = new Date(new Date(current).getTime() + 2 * 86_400_000);
+    later.setSeconds(0, 0);
+    const local = new Date(later.getTime() - later.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+    vi.mocked(rfisApi.extendDeadline).mockResolvedValue(rfi('PUBLISHED', { closeAt: later.toISOString() }));
+    renderBuilder(['sme_role'], rfi('PUBLISHED', { closeAt: current }));
+    await loaded();
+    expect(btn('Set deadline')).toBeNull();
+    const input = screen.getByLabelText('New response deadline');
+    await user.clear(input);
+    await user.type(input, local);
+    await user.click(btn('Extend deadline')!);
+    await waitFor(() => expect(rfisApi.extendDeadline).toHaveBeenCalledWith('r1', later.toISOString()));
+  });
+
+  it('noDeadlineControls_whenClosed', async () => {
+    renderBuilder(['sme_role'], rfi('CLOSED', { closeAt: '2020-01-01T00:00:00Z' }));
+    await loaded();
+    expect(btn('Set deadline')).toBeNull();
+    expect(btn('Extend deadline')).toBeNull();
+  });
+});
 
 describe('RfiBuilder', () => {
   it('embeds the audit timeline and links to responses once published', async () => {
@@ -227,7 +304,7 @@ describe('RfiBuilder', () => {
   it('owner publishes an APPROVED RFI; legal does not see Publish', async () => {
     const user = userEvent.setup();
     vi.mocked(rfisApi.runWorkflow).mockResolvedValue(rfi('PUBLISHED'));
-    renderBuilder(['sme_role'], rfi('APPROVED'));
+    renderBuilder(['sme_role'], rfi('APPROVED', { closeAt: new Date(Date.now() + 86_400_000).toISOString() }));
     await loaded();
     await user.click(btn('Publish')!);
     expect(rfisApi.runWorkflow).toHaveBeenCalledWith('r1', 'publish', undefined);

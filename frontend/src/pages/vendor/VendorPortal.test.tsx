@@ -130,6 +130,25 @@ describe('vendor shell', () => {
 });
 
 describe('Dashboard', () => {
+  it('Dashboard_showsDeadlineCountdown', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-06-01T00:00:00Z'));
+    try {
+      vi.mocked(vendorApi.listVendorRfis).mockResolvedValue([
+        rfi({ id: 'soon', rfiNumber: 'RFI-SOON', closeAt: '2026-06-03T03:30:00Z' }),
+        rfi({ id: 'gone', rfiNumber: 'RFI-GONE', closeAt: '2026-05-31T00:00:00Z' }),
+      ]);
+      renderAt('/vendor');
+      const list = await screen.findByRole('list', { name: 'Open RFIs' });
+      const [soon, gone] = within(list).getAllByRole('listitem');
+      expect(soon).toHaveTextContent('closes in 2 days 3 h');
+      expect(soon).toHaveTextContent(formatLocal('2026-06-03T03:30:00Z'));
+      expect(gone).toHaveTextContent('closed');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each([
     ['REGISTERED', /complete your profile and upload your nda and credit-check documents/i],
     ['DOCS_SUBMITTED', /under review by legal/i],

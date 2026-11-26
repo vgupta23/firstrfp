@@ -90,6 +90,13 @@ export const promoteQuestion = (id: string, input: PromoteInput) =>
 export const runWorkflow = (id: string, action: WorkflowAction, comment?: string) =>
   api<Rfi>(`/api/rfis/${seg(id)}/${action}`, json(action === 'return' ? { comment } : {}));
 
+/** ISO-8601 UTC instant; allowed before publication (owner SME or Legal). */
+export const setDeadline = (id: string, closeAt: string) =>
+  api<Rfi>(`/api/rfis/${seg(id)}/deadline`, { method: 'PUT', body: JSON.stringify({ closeAt }) });
+/** Moves the deadline of a published RFI later (owner SME). */
+export const extendDeadline = (id: string, closeAt: string) =>
+  api<Rfi>(`/api/rfis/${seg(id)}/extend`, json({ closeAt }));
+
 export function listBank(category: string, q: string): Promise<BankQuestion[]> {
   const p = new URLSearchParams();
   if (category) p.set('category', category);

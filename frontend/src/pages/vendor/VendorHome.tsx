@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { listVendorResponses, vendorKeys, type VendorProfile } from '../../api/vendor';
+import { listVendorResponses, listVendorRfis, vendorKeys, type VendorProfile } from '../../api/vendor';
 import { ErrorAlert } from '../../components/ErrorAlert';
 import { StatusBadge } from '../../components/StatusBadge';
+import { Countdown } from '../../components/Countdown';
 import { formatLocal } from '../../components/formatDate';
 import { useVendorProfile } from './common';
 
@@ -39,6 +40,8 @@ function Banner({ profile }: { profile: VendorProfile }) {
 export function VendorHome() {
   const profile = useVendorProfile();
   const responses = useQuery({ queryKey: vendorKeys.responses, queryFn: listVendorResponses });
+  const qualified = profile.data?.status === 'QUALIFIED';
+  const open = useQuery({ queryKey: vendorKeys.rfis, queryFn: listVendorRfis, enabled: qualified });
 
   return (
     <section>
@@ -46,6 +49,22 @@ export function VendorHome() {
       {profile.isPending && <p role="status">Loading…</p>}
       <ErrorAlert error={profile.error} />
       {profile.data && <Banner profile={profile.data} />}
+
+      {qualified && open.data && open.data.length > 0 && (
+        <>
+          <h2>Open RFIs</h2>
+          <ul aria-label="Open RFIs">
+            {open.data.map((r) => (
+              <li key={r.id}>
+                <Link to={`/vendor/rfis/${encodeURIComponent(r.id)}`}>
+                  {r.rfiNumber} {r.title}
+                </Link>{' '}
+                - deadline {formatLocal(r.closeAt)} <Countdown closeAt={r.closeAt} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       <h2>Your responses</h2>
       {responses.isPending && <p role="status">Loading…</p>}

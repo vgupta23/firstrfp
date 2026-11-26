@@ -4,11 +4,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../auth/AuthContext';
 import { LEGAL, SME, STAFF } from '../auth/roles';
 import {
+  extendDeadline,
   getRfi,
   promoteQuestion,
   rfiKeys,
   runWorkflow,
   saveSurvey,
+  setDeadline,
   type Rfi,
   type RfiStatus,
   type WorkflowAction,
@@ -19,7 +21,8 @@ import { QuestionBankPicker } from '../components/QuestionBankPicker';
 import { AuditTimeline } from '../components/AuditTimeline';
 import { hasResponses, StatusBadge } from '../components/StatusBadge';
 import { collectQuestions, parseObject } from '../components/surveyJson';
-import { formatLocal } from '../components/formatDate';
+import { formatLocal, fromLocalInput, toLocalInput } from '../components/formatDate';
+import { Countdown } from '../components/Countdown';
 import { useUnsavedGuard } from '../components/useUnsavedGuard';
 
 // The Creator is heavy: keep it out of the main bundle.
@@ -39,6 +42,7 @@ export function RfiBuilder() {
   const [localError, setLocalError] = useState<string | null>(null);
   const [bankCategory, setBankCategory] = useState('');
   const [promoted, setPromoted] = useState<string | null>(null);
+  const [deadlineInput, setDeadlineInput] = useState<string | null>(null);
 
   const rfiQuery = useQuery({ queryKey: rfiKeys.detail(id), queryFn: () => getRfi(id) });
   const rfi = rfiQuery.data;
@@ -53,6 +57,7 @@ export function RfiBuilder() {
     void qc.invalidateQueries({ queryKey: ['rfis', 'list'] });
     setDraft(null);
     setLocalError(null);
+    setDeadlineInput(null);
   };
 
   const save = useMutation({
@@ -65,6 +70,11 @@ export function RfiBuilder() {
       update(r);
       setReturnComment('');
     },
+  });
+  const deadline = useMutation({
+    mutationFn: (v: { closeAt: string; extend: boolean }) =>
+      v.extend ? extendDeadline(id, v.closeAt) : setDeadline(id, v.closeAt),
+    onSuccess: update,
   });
   const promote = useMutation({
     mutationFn: (name: string) =>
@@ -96,6 +106,20 @@ export function RfiBuilder() {
     close: isOwner && s === 'PUBLISHED',
   };
 
+  const hasFutureDeadline = !!rfi.closeAt && new Date(rfi.closeAt).getTime() > Date.now();
+  const canSetDeadline = (isOwner || isLegal) && LEGAL_EDITABLE.includes(s);
+  const canExtend = isOwner && s === 'PUBLISHED';
+  const deadlineValue = deadlineInput ?? toLocalInput(rfi.closeAt);
+  const pickedDeadline = fromLocalInput(deadlineValue);
+  const applyDeadline = () => {
+    if (!pickedDeadline) {
+      setLocalError('Choose a valid date and time for the deadline.');
+      return;
+    }
+    setLocalError(null);
+    deadline.mutate({ closeAt: pickedDeadline, extend: canExtend });
+  };
+
   const onSave = () => {
     if (!draft) return;
     if (s === 'APPROVED' && !window.confirm(REOPEN_WARNING)) return;
@@ -117,9 +141,9 @@ export function RfiBuilder() {
     flow.mutate({ action: 'return', comment });
   };
 
-  const busy = save.isPending || flow.isPending;
+  const busy = save.isPending || flow.isPending || deadline.isPending;
   const hasWorkflow = can.submit || can.review || can.publish || can.close;
-  const error = localError ?? save.error ?? flow.error ?? promote.error;
+  const error = localError ?? save.error ?? flow.error ?? deadline.error ?? promote.error;
 
   return (
     <section className="builder">
@@ -131,7 +155,24 @@ export function RfiBuilder() {
         {rfi.rfiNumber} <StatusBadge status={s} />
       </p>
       {rfi.description && <p>{rfi.description}</p>}
-      <p className="muted">Closes: {formatLocal(rfi.closeAt)}</p>
+      <p className="muted">
+        Closes: {formatLocal(rfi.closeAt)} <Countdown closeAt={rfi.closeAt} />
+      </p>
+      {(canSetDeadline || canExtend) && (
+        <div className="row">
+          <label htmlFor="deadline-input">{canExtend ? 'New response deadline' : 'Response deadline'}</label>
+          <input
+            id="deadline-input"
+            type="datetime-local"
+            value={deadlineValue}
+            onChange={(e) => setDeadlineInput(e.target.value)}
+          />
+          <button type="button" onClick={applyDeadline} disabled={busy || !deadlineValue}>
+            {canExtend ? 'Extend deadline' : 'Set deadline'}
+          </button>
+          {canExtend && <span className="muted">Must be later than the current deadline.</span>}
+        </div>
+      )}
       {hasResponses(s) && roles.some((r) => STAFF.includes(r)) && (
         <p>
           <Link to={`/rfis/${rfi.id}/responses`}>View responses</Link>
@@ -164,7 +205,12 @@ export function RfiBuilder() {
           </button>
         )}
         {can.publish && (
-          <button type="button" onClick={() => run('publish')} disabled={dirty || busy}>
+          <button
+            type="button"
+            onClick={() => run('publish')}
+            disabled={dirty || busy || !hasFutureDeadline}
+            aria-describedby={hasFutureDeadline ? undefined : 'publish-hint'}
+          >
             Publish
           </button>
         )}
@@ -174,6 +220,11 @@ export function RfiBuilder() {
           </button>
         )}
       </div>
+      {can.publish && !hasFutureDeadline && (
+        <p id="publish-hint" className="muted">
+          Set a response deadline in the future before publishing.
+        </p>
+      )}
       {dirty && hasWorkflow && <p className="muted">Save your changes before changing the RFI&apos;s status.</p>}
 
       {can.review && (

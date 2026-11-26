@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { listVendorResponses, listVendorRfis, vendorKeys } from '../../api/vendor';
 import { ErrorAlert } from '../../components/ErrorAlert';
+import { Countdown } from '../../components/Countdown';
 import { formatLocal } from '../../components/formatDate';
 import { useVendorProfile } from './common';
 
@@ -31,7 +32,9 @@ function Rfis() {
                 <td>
                   <Link to={`/vendor/rfis/${encodeURIComponent(r.id)}`}>{r.title}</Link>
                 </td>
-                <td>{formatLocal(r.closeAt)}</td>
+                <td>
+                  {formatLocal(r.closeAt)} <Countdown closeAt={r.closeAt} />
+                </td>
                 <td>{responded.has(r.id) ? 'Responded' : 'Not yet'}</td>
               </tr>
             ))}
