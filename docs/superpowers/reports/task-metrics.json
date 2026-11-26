@@ -1,0 +1,36 @@
+{
+  "plan_commit": "a8b5ba8",
+  "session_start_approx": "2026-11-25T15:15:00-06:00",
+  "pauses": [
+    {"from": "2026-11-25T19:20:00-06:00", "to": "2026-11-25T22:37:00-06:00", "reason": "User paused the build (session token limit); resumed by scheduled prompt at 22:37"}
+  ],
+  "build_order": ["T1","T2","T3","T4","T5","T6","T7","T8A","T8","T9","T10","T11","T12","T13","T14","T15","T17","T18","T19","T20","T21","T22","T23","T24","T16","T25"],
+  "tasks": {
+    "T1":  {"name": "Project scaffold and local environment",        "commits": ["8f38234"], "fix_rounds": 0, "tests": "7 backend", "notes": "Review clean; minors carried forward."},
+    "T2":  {"name": "Authentication, roles, user sync, schema",      "commits": ["62e2bed","def6bd8"], "fix_rounds": 1, "tests": "10 backend", "notes": "Fixed invalid vendor status default; non-map realm_access gave 500."},
+    "T3":  {"name": "Audit service",                                  "commits": ["823f58a","aaad84b"], "fix_rounds": 1, "tests": "12 backend", "notes": "History ordering made deterministic (seq column)."},
+    "T4":  {"name": "RFI creation and unique RFI IDs",                "commits": ["5ecfffe"], "fix_rounds": 0, "tests": "19 backend", "notes": "20-way concurrent numbering test."},
+    "T5":  {"name": "Question bank",                                  "commits": ["dfe8e9d"], "fix_rounds": 0, "tests": "29 backend", "notes": ""},
+    "T6":  {"name": "Editing an RFI questionnaire",                   "commits": ["28151a5","5c40e18"], "fix_rounds": 1, "tests": "50 backend", "notes": "Fixed question-promotion data leak between SMEs and root-level duplicate-name gap."},
+    "T7":  {"name": "RFI workflow, versions and vendor visibility",   "commits": ["a2d8c89","a541f50"], "fix_rounds": 1, "tests": "70 backend", "notes": "Fixed submit-from-APPROVED bug and false audit entry; single transition mechanism."},
+    "T8A": {"name": "Vendor self-registration (Keycloak)",            "commits": ["18e4867","baa320a","bc9c0e4"], "fix_rounds": 2, "tests": "105 backend + real-Keycloak IT", "notes": "Reviews found: vendor role never assigned, rate-limit bypass, timing oracle, orphan-cleanup race."},
+    "T8":  {"name": "Vendor documents and vetting",                   "commits": ["e5dacf4"], "fix_rounds": 0, "tests": "141 backend", "notes": ""},
+    "T9":  {"name": "Vendor responses",                               "commits": ["dfd3144","eb5718c","a51669a"], "fix_rounds": 2, "tests": "154 backend", "notes": "Strict JSON input (trailing tokens, duplicate keys, NUL)."},
+    "T10": {"name": "Email notifications",                            "commits": ["a821a42","2b342a6"], "fix_rounds": 1, "tests": "177 backend", "notes": "SMTP timeouts; recipient-safe logging."},
+    "T11": {"name": "Frontend scaffold, OIDC login, role guard",      "commits": ["1383a4b","17a0269"], "fix_rounds": 1, "tests": "49 frontend", "notes": "Login redirect loop guard; /vendors roles."},
+    "T12": {"name": "RFI list and builder (SurveyJS Creator)",        "commits": ["2296309","350499b","dbd9687"], "fix_rounds": 2, "tests": "83 frontend", "notes": "createSafeModel; completedHtml placeholder injection closed."},
+    "T13": {"name": "Responses and audit timeline views",             "commits": ["1eb52d8","9e928d4"], "fix_rounds": 0, "tests": "97 frontend / 178 backend", "notes": ""},
+    "T14": {"name": "Vendor portal",                                  "commits": ["08ea538","0539770","96a15c9"], "fix_rounds": 1, "tests": "148 frontend / 185 backend", "notes": "Vendor history endpoint; curated error bodies."},
+    "T15": {"name": "Vetting queue, question bank page, admin users", "commits": ["882db6d","e69af63","b4a027d","9d4bac4"], "fix_rounds": 1, "tests": "171 frontend / 202 backend", "notes": "Admin lock-out guard (last admin, live caller check, session logout)."},
+    "T17": {"name": "Deadlines, auto-close and reminders",            "commits": ["999cc85","be736d7","95f9d31"], "fix_rounds": 1, "tests": "180 frontend / 217 backend", "notes": "Reminders batched so queue overflow cannot lose them."},
+    "T18": {"name": "Attachments and virus scanning",                 "commits": ["df96584","c7e7fe7","8d0e1e9","021d0d5"], "fix_rounds": 1, "tests": "220 frontend / 260 backend + real ClamAV EICAR", "notes": "Duplicate-upload handler stacking; vendor delete to free quota."},
+    "T19": {"name": "Response drafts, submit, withdraw",              "commits": ["02dd3df","07a2e79"], "fix_rounds": 0, "tests": "228 frontend / 276 backend", "notes": ""},
+    "T20": {"name": "RFI addenda",                                    "commits": ["76b3500","865d2fe"], "fix_rounds": 0, "tests": "255 frontend / 302 backend", "notes": ""},
+    "T21": {"name": "Vendor clarification Q&A",                       "commits": ["43c9bbc","bca102b","a06aec0","60cf87c"], "fix_rounds": 1, "tests": "279 frontend / 333 backend", "notes": "Global NUL-character rejection added; fix round spanned the user pause."},
+    "T22": {"name": "Vendor qualification expiry",                    "commits": ["8b6292f","7397055"], "fix_rounds": 0, "tests": "290 frontend / 351 backend", "notes": "Implementer ran about 4.2 h of harness-reported time (machine under load / asleep overnight)."},
+    "T23": {"name": "Security hardening and retention",               "commits": ["d33f143","cac2a49","8a5527d","dc720c0","4c76012"], "fix_rounds": 1, "tests": "293 frontend / 401 backend / 12 real-Keycloak ITs", "notes": "Review found MFA bypass via admin-cli direct grant."},
+    "T24": {"name": "Response export (CSV/Excel)",                    "commits": [], "fix_rounds": 0, "tests": "", "notes": ""},
+    "T16": {"name": "End-to-end smoke test and docs",                 "commits": [], "fix_rounds": 0, "tests": "", "notes": ""},
+    "T25": {"name": "Deploy to Docker Desktop",                       "commits": [], "fix_rounds": 0, "tests": "", "notes": ""}
+  }
+}
