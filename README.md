@@ -1,6 +1,61 @@
-# RFI Portal
+# FirstRFP: where buyers and suppliers meet
 
-Spring Boot backend (`backend/`), React frontend (`frontend/`), Keycloak, Postgres.
+FirstRFP (the RFI Portal) lets buyers (SME and Legal staff) issue Requests for Information and lets vetted suppliers
+(vendors) respond. Spring Boot backend (`backend/`), React frontend (`frontend/`), Keycloak, Postgres.
+
+![Vendor dashboard](docs/ui-preview/app-vendor-dashboard-light.png)
+
+## Features
+
+- RFI lifecycle with Legal approval: DRAFT, LEGAL_REVIEW, APPROVED, PUBLISHED, CLOSED; unique numbers (`RFI-2026-0001`);
+  what Legal approves is frozen and is exactly what vendors see.
+- SurveyJS questionnaire builder plus a reusable question bank.
+- Vendor self-registration, document-based vetting (NDA, credit check), qualification with expiry and renewal.
+- Vendor responses with drafts, submit, withdraw, file attachments; CSV and Excel export for staff.
+- Deadlines with automatic closing and reminders, addenda (Legal-approved) and a clarification Q&A.
+- Keycloak login with MFA for internal roles, append-only audit log, ClamAV scanning of every upload, retention rules.
+
+![RFI list (SME)](docs/ui-preview/app-sme-rfis-light.png)
+![Vendor vetting queue (Legal)](docs/ui-preview/app-legal-vetting-light.png)
+
+## Quick start
+
+    scripts/gen-env.sh                                      # 1. generate .env with fresh random secrets
+    docker compose -p rfi-portal --profile app up --build -d   # 2. start everything (first ClamAV boot takes minutes)
+    open http://localhost:5173                              # 3. open the app
+
+The seeded dev accounts (and how to sign in with them) are in your local, untracked `DEFAULTS.md`.
+
+## Architecture
+
+```mermaid
+flowchart TB
+  browser["Browser"] -->|"127.0.0.1:5173"| fe["frontend: nginx + SPA"]
+  browser -->|"127.0.0.1:8180"| kc["Keycloak 24"]
+  fe -->|"/api/"| be["backend: Spring Boot"]
+  be --> pg[("PostgreSQL 16")]
+  be -->|"JWKS, admin API"| kc
+  be -->|"scan uploads"| clam["ClamAV"]
+  be -->|"SMTP"| mail["Mailpit"]
+  kc -->|"SMTP"| mail
+```
+
+Detailed deployment diagram: [docs/diagrams/system-architecture.png](docs/diagrams/system-architecture.png).
+
+## Documentation
+
+Full index: [docs/README.md](docs/README.md).
+
+- [Architecture and diagrams](docs/architecture.md)
+- [Domain model and state machines](docs/domain-model.md)
+- [Roles and permissions](docs/roles-and-permissions.md)
+- [API reference](docs/api-reference.md)
+- [Events, jobs and emails](docs/events-jobs-and-emails.md)
+- [Configuration](docs/configuration.md)
+- [Development guide](docs/development.md)
+
+Contents of this README: Local environment, Keycloak theme, Deploy to Docker Desktop, Virus scanning, Backend, Frontend,
+Security & operations.
 
 ## Local environment
 
