@@ -135,6 +135,42 @@ public final class EmailTemplates {
         return vendorMail(legalName, "rejected", "Your registration was not accepted.", note, baseUrl);
     }
 
+    public record ExpiringVendor(String legalName, java.time.Instant qualifiedUntil) {}
+
+    public static Email vendorExpired(String legalName, String note, String baseUrl) {
+        StringBuilder b = new StringBuilder();
+        b.append("Vendor: ").append(legalName).append("\n\n");
+        b.append("Your qualification has expired.\n\n");
+        b.append("To start re-vetting, upload new NDA and credit-check documents in the portal. Active RFIs is disabled ")
+                .append("until Legal qualifies you again. Responses you already submitted remain visible to the RFI team.\n\n")
+                .append(base(baseUrl)).append("/vendor\n");
+        return new Email(PREFIX + "Your qualification has expired", b.toString());
+    }
+
+    public static Email qualificationExpiringVendor(String legalName, java.time.Instant until, String baseUrl) {
+        String date = date(until);
+        StringBuilder b = new StringBuilder();
+        b.append("Vendor: ").append(legalName).append("\n\n");
+        b.append("Your qualification expires on ").append(date).append(" (UTC).\n\n");
+        b.append("After it expires, please prepare updated NDA and credit-check documents and upload them in the ")
+                .append("portal so Legal can re-qualify you.\n\n").append(base(baseUrl)).append("/vendor\n");
+        return new Email(PREFIX + "Your qualification expires on " + date, b.toString());
+    }
+
+    public static Email qualificationsExpiring(java.util.List<ExpiringVendor> vendors, String baseUrl) {
+        StringBuilder b = new StringBuilder();
+        b.append(vendors.size()).append(" vendor qualification(s) expire within 30 days:\n\n");
+        for (ExpiringVendor v : vendors) {
+            b.append("- ").append(v.legalName()).append(" - ").append(date(v.qualifiedUntil())).append("\n");
+        }
+        b.append("\n").append(base(baseUrl)).append("/vendors\n");
+        return new Email(PREFIX + vendors.size() + " vendor qualification(s) expiring soon", b.toString());
+    }
+
+    private static String date(java.time.Instant i) {
+        return i.atZone(java.time.ZoneOffset.UTC).toLocalDate().toString();
+    }
+
     // ---- helpers
 
     /** Removes CR/LF and other control characters so a value can never inject mail headers. */

@@ -9,6 +9,8 @@ public interface VendorDocumentRepository extends JpaRepository<VendorDocument, 
 
     boolean existsByVendorIdAndDocType(UUID vendorId, DocumentType docType);
 
+    boolean existsByVendorIdAndDocTypeAndUploadedAtAfter(UUID vendorId, DocumentType docType, java.time.Instant after);
+
     List<VendorDocument> findByVendorIdOrderByUploadedAtDesc(UUID vendorId);
 
     Optional<VendorDocument> findByIdAndVendorId(UUID id, UUID vendorId);

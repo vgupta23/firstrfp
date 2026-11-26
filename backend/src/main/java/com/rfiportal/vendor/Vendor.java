@@ -41,6 +41,12 @@ public class Vendor {
     @Column(name = "qualified_until")
     private Instant qualifiedUntil;
 
+    @Column(name = "expired_at")
+    private Instant expiredAt;
+
+    @Column(name = "expiry_warning_sent_at")
+    private Instant expiryWarningSentAt;
+
     @Column(name = "decision_note")
     private String decisionNote;
 
@@ -115,6 +121,28 @@ public class Vendor {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public Instant getQualifiedUntil() { return qualifiedUntil; }
+    public Instant getExpiredAt() { return expiredAt; }
+    public Instant getExpiryWarningSentAt() { return expiryWarningSentAt; }
+
+    /**
+     * True when the vendor may act as a qualified vendor right now: status QUALIFIED and not past qualifiedUntil.
+     * A null qualifiedUntil (qualified before expiry existed) never expires. This is the single Java check; the SQL
+     * twin is {@link VendorQualification#activeSql}.
+     */
+    public boolean isActivelyQualified(Instant now) {
+        return status == VendorStatus.QUALIFIED && (qualifiedUntil == null || qualifiedUntil.isAfter(now));
+    }
+
+    /** A new qualification: sets the date and clears the previous expiry/warning state. */
+    public void grantQualification(Instant until) {
+        this.qualifiedUntil = until;
+        this.expiredAt = null;
+        this.expiryWarningSentAt = null;
+    }
+
+    public void recordExpiry(Instant at) { this.expiredAt = at; }
+
+    public void recordExpiryWarning(Instant at) { this.expiryWarningSentAt = at; }
     public Map<String, Object> getProfile() { return profile; }
     public String getDba() { return dba; }
     public String getEntityType() { return entityType; }

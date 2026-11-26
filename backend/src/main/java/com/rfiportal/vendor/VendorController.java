@@ -3,11 +3,13 @@ package com.rfiportal.vendor;
 import com.rfiportal.security.CurrentUser;
 import com.rfiportal.vendor.VendorDtos.DecisionRequest;
 import com.rfiportal.vendor.VendorDtos.DocumentResponse;
+import com.rfiportal.vendor.VendorDtos.QualifyRequest;
 import com.rfiportal.vendor.VendorDtos.ProfileUpdate;
 import com.rfiportal.vendor.VendorDtos.VendorResponse;
 import com.rfiportal.vendor.VendorDtos.VendorSummary;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -82,8 +84,9 @@ public class VendorController {
     @PostMapping("/api/vendors/{id}/qualify")
     @PreAuthorize("hasRole('LEGAL_ROLE')")
     public VendorResponse qualify(CurrentUser me, @PathVariable UUID id,
-            @Valid @RequestBody(required = false) DecisionRequest body) {
-        return service.qualify(me, id, body == null ? null : body.note());
+            @Valid @RequestBody(required = false) QualifyRequest body) {
+        return service.qualify(me, id, body == null ? null : body.note(),
+                Optional.ofNullable(body == null ? null : body.qualifiedUntil()));
     }
 
     @PostMapping("/api/vendors/{id}/reject")
@@ -95,8 +98,9 @@ public class VendorController {
 
     @PostMapping("/api/vendors/{id}/prevet")
     @PreAuthorize("hasAnyRole('LEGAL_ROLE','ADMIN_ROLE')")
-    public VendorResponse prevet(CurrentUser me, @PathVariable UUID id) {
-        return service.markPreVetted(me, id);
+    public VendorResponse prevet(CurrentUser me, @PathVariable UUID id,
+            @Valid @RequestBody(required = false) QualifyRequest body) {
+        return service.markPreVetted(me, id, Optional.ofNullable(body == null ? null : body.qualifiedUntil()));
     }
 
     private static ResponseEntity<InputStreamResource> stream(VendorService.Download d) {

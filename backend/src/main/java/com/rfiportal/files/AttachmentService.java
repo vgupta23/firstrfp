@@ -15,7 +15,6 @@ import com.rfiportal.security.CurrentUser;
 import com.rfiportal.vendor.DocumentStorage;
 import com.rfiportal.vendor.Vendor;
 import com.rfiportal.vendor.VendorRepository;
-import com.rfiportal.vendor.VendorStatus;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Clock;
@@ -163,7 +162,7 @@ public class AttachmentService {
         scanGate.requireClean(file);
         return tx.execute(status -> {
             // same lock order as ResponseService: vendor, then RFI
-            vendors.findForUpdateByUserId(me.userId()).filter(v -> v.getStatus() == VendorStatus.QUALIFIED)
+            vendors.findForUpdateByUserId(me.userId()).filter(v -> v.isActivelyQualified(clock.instant()))
                     .orElseThrow(AttachmentService::rfiNotFound);
             Rfi rfi = rfis.findForUpdate(rfiId).orElseThrow(AttachmentService::rfiNotFound);
             requireOpenForResponses(rfi);
@@ -188,7 +187,7 @@ public class AttachmentService {
         qualifiedVendor(me);
         requireOpenForResponses(rfis.findById(rfiId).orElseThrow(AttachmentService::rfiNotFound));
         tx.executeWithoutResult(status -> {
-            Vendor vendor = vendors.findForUpdateByUserId(me.userId()).filter(v -> v.getStatus() == VendorStatus.QUALIFIED)
+            Vendor vendor = vendors.findForUpdateByUserId(me.userId()).filter(v -> v.isActivelyQualified(clock.instant()))
                     .orElseThrow(AttachmentService::rfiNotFound);
             Rfi rfi = rfis.findForUpdate(rfiId).orElseThrow(AttachmentService::rfiNotFound);
             requireOpenForResponses(rfi);
@@ -289,7 +288,7 @@ public class AttachmentService {
         if (!me.has("vendor_role") || me.userId() == null) {
             return false;
         }
-        Vendor v = vendors.findByUserId(me.userId()).filter(x -> x.getStatus() == VendorStatus.QUALIFIED)
+        Vendor v = vendors.findByUserId(me.userId()).filter(x -> x.isActivelyQualified(clock.instant()))
                 .orElse(null);
         if (v == null) {
             return false;
@@ -300,7 +299,7 @@ public class AttachmentService {
     }
 
     private Vendor qualifiedVendor(CurrentUser me) {
-        return vendors.findByUserId(me.userId()).filter(v -> v.getStatus() == VendorStatus.QUALIFIED)
+        return vendors.findByUserId(me.userId()).filter(v -> v.isActivelyQualified(clock.instant()))
                 .orElseThrow(AttachmentService::rfiNotFound);
     }
 

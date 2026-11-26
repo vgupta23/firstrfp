@@ -109,10 +109,10 @@ public class RfiDeadlineJob {
         // that really got a new row, so each (rfi, vendor, kind) is reminded once even across concurrent runs.
         List<UUID> inserted = jdbc.queryForList(
                 "insert into reminder_log (rfi_id, vendor_id, kind, sent_at) "
-                        + "select ?::uuid, v.id, ?::varchar, ?::timestamptz from vendors v where v.status = 'QUALIFIED' "
-                        + "and not exists (select 1 from rfi_responses r where r.rfi_id = ?::uuid and r.vendor_id = v.id "
+                        + "select ?::uuid, v.id, ?::varchar, ?::timestamptz from vendors v where " + com.rfiportal.vendor.VendorQualification.activeSql("v")
+                        + " and not exists (select 1 from rfi_responses r where r.rfi_id = ?::uuid and r.vendor_id = v.id "
                         + "and r.status = 'SUBMITTED') on conflict do nothing returning vendor_id",
-                UUID.class, rfiId, kind, java.sql.Timestamp.from(now), rfiId);
+                UUID.class, rfiId, kind, java.sql.Timestamp.from(now), java.sql.Timestamp.from(now), rfiId);
         if (!inserted.isEmpty()) {
             events.publishEvent(new DeadlineReminders(rfiId, kind, List.copyOf(inserted)));
         }

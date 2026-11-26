@@ -26,4 +26,10 @@ public final class DomainEvents {
     public record ClarificationAnswered(UUID rfiId, UUID clarificationId, boolean firstPublication) {}
     public record VendorQualified(UUID vendorId) {}
     public record VendorRejected(UUID vendorId) {}
+    /** A QUALIFIED vendor passed qualifiedUntil and moved to EXPIRED. */
+    public record VendorExpired(UUID vendorId) {}
+    /** One vendor's qualification is within 30 days of expiring; published once per qualification. */
+    public record QualificationExpiring(UUID vendorId, java.time.Instant qualifiedUntil) {}
+    /** One per job run: every vendor that was just warned, so Legal gets a single batch email. */
+    public record QualificationsExpiring(java.util.List<UUID> vendorIds) {}
 }

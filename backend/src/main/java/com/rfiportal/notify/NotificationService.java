@@ -7,12 +7,15 @@ import com.rfiportal.notify.DomainEvents.AddendumSubmitted;
 import com.rfiportal.notify.DomainEvents.ClarificationAnswered;
 import com.rfiportal.notify.DomainEvents.ClarificationAsked;
 import com.rfiportal.notify.DomainEvents.DeadlineReminders;
+import com.rfiportal.notify.DomainEvents.QualificationExpiring;
+import com.rfiportal.notify.DomainEvents.QualificationsExpiring;
 import com.rfiportal.notify.DomainEvents.ResponseSubmitted;
 import com.rfiportal.notify.DomainEvents.RfiApproved;
 import com.rfiportal.notify.DomainEvents.RfiClosed;
 import com.rfiportal.notify.DomainEvents.RfiPublished;
 import com.rfiportal.notify.DomainEvents.RfiReturned;
 import com.rfiportal.notify.DomainEvents.RfiSubmitted;
+import com.rfiportal.notify.DomainEvents.VendorExpired;
 import com.rfiportal.notify.DomainEvents.VendorQualified;
 import com.rfiportal.notify.DomainEvents.VendorRejected;
 import com.rfiportal.notify.EmailTemplates.Email;
@@ -31,6 +34,7 @@ import com.rfiportal.vendor.VendorRepository;
 import jakarta.annotation.PreDestroy;
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -74,13 +78,14 @@ public class NotificationService {
     private final UserRepository users;
     private final JdbcTemplate jdbc;
     private final ReminderLogRepository reminderLog;
+    private final Clock clock;
     private final String baseUrl;
     private final String from;
     private final Executor executor;
     private final ThreadPoolTaskExecutor pool;
 
     public NotificationService(JavaMailSender mailSender, KeycloakAdminClient keycloak, RfiRepository rfis,
-            AddendumRepository addenda, ClarificationRepository clarifications, VendorRepository vendors, UserRepository users, JdbcTemplate jdbc, ReminderLogRepository reminderLog,
+            AddendumRepository addenda, ClarificationRepository clarifications, VendorRepository vendors, UserRepository users, JdbcTemplate jdbc, ReminderLogRepository reminderLog, Clock clock,
             @Value("${rfi.public-base-url:http://localhost:5173}") String baseUrl,
             @Value("${rfi.notify.from:no-reply@rfi-portal.local}") String from,
             @Value("${rfi.notify.async:true}") boolean async,
@@ -95,6 +100,7 @@ public class NotificationService {
         this.users = users;
         this.jdbc = jdbc;
         this.reminderLog = reminderLog;
+        this.clock = clock;
         this.baseUrl = baseUrl;
         this.from = from;
         if (async) {
@@ -140,7 +146,7 @@ public class NotificationService {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void on(RfiPublished e) {
         dispatch("RfiPublished", e.rfiId(), () -> forRfi(e.rfiId(), EmailTemplates::published,
-                rfi -> vendorEmails("v.status = 'QUALIFIED'", null)));
+                rfi -> activeVendorEmails()));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -209,7 +215,7 @@ public class NotificationService {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void on(AddendumPublished e) {
         dispatch("AddendumPublished", e.addendumId(), () -> forAddendum(e.rfiId(), e.addendumId(),
-                EmailTemplates::addendumPublished, rfi -> vendorEmails("v.status = 'QUALIFIED'", null)));
+                EmailTemplates::addendumPublished, rfi -> activeVendorEmails()));
         dispatch("AddendumApproved", e.addendumId(),
                 () -> forAddendum(e.rfiId(), e.addendumId(), EmailTemplates::addendumApproved, this::creatorEmail));
     }
@@ -235,7 +241,7 @@ public class NotificationService {
             Clarification c = clarifications.findById(e.clarificationId())
                     .orElseThrow(() -> new IllegalStateException("Clarification not found"));
             return new Outgoing(EmailTemplates.clarificationPublished(ref(rfi), c.getPublicQuestionText(),
-                    c.getAnswerText(), baseUrl), vendorEmails("v.status = 'QUALIFIED'", null));
+                    c.getAnswerText(), baseUrl), activeVendorEmails());
         });
     }
 
@@ -251,6 +257,36 @@ public class NotificationService {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void on(VendorRejected e) {
         dispatch("VendorRejected", e.vendorId(), () -> forVendor(e.vendorId(), EmailTemplates::vendorRejected));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(VendorExpired e) {
+        dispatch("VendorExpired", e.vendorId(), () -> forVendor(e.vendorId(), EmailTemplates::vendorExpired));
+    }
+
+    /** Tells the vendor (once) that the qualification expires on the given date. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(QualificationExpiring e) {
+        dispatch("QualificationExpiring", e.vendorId(), () -> {
+            Vendor v = vendors.findById(e.vendorId()).orElseThrow(() -> new IllegalStateException("Vendor not found"));
+            List<String> to = users.findById(v.getUserId()).map(UserAccount::getEmail).map(List::of).orElse(List.of());
+            return new Outgoing(EmailTemplates.qualificationExpiringVendor(v.getLegalName(), e.qualifiedUntil(), baseUrl), to);
+        });
+    }
+
+    /** One batch email to Legal listing every vendor warned in this run. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(QualificationsExpiring e) {
+        dispatch("QualificationsExpiring", e.vendorIds().isEmpty() ? null : e.vendorIds().get(0), () -> {
+            List<EmailTemplates.ExpiringVendor> list = new java.util.ArrayList<>();
+            for (Vendor v : vendors.findAllById(e.vendorIds())) {
+                if (v.getQualifiedUntil() != null) {
+                    list.add(new EmailTemplates.ExpiringVendor(v.getLegalName(), v.getQualifiedUntil()));
+                }
+            }
+            list.sort(java.util.Comparator.comparing(EmailTemplates.ExpiringVendor::qualifiedUntil));
+            return new Outgoing(EmailTemplates.qualificationsExpiring(list, baseUrl), keycloak.findEmailsByRole(LEGAL_ROLE));
+        });
     }
 
     // ---- plumbing
@@ -342,6 +378,13 @@ public class NotificationService {
 
     private Collection<String> creatorEmail(Rfi rfi) {
         return users.findById(rfi.getCreatedBy()).map(UserAccount::getEmail).map(List::of).orElse(List.of());
+    }
+
+    /** Emails of vendors that are actively qualified right now (status QUALIFIED and not past qualified_until). */
+    private List<String> activeVendorEmails() {
+        return jdbc.queryForList("select u.email from vendors v join users u on u.id = v.user_id where "
+                + com.rfiportal.vendor.VendorQualification.activeSql("v"), String.class,
+                java.sql.Timestamp.from(clock.instant()));
     }
 
     private List<String> vendorEmails(String where, UUID rfiId) {

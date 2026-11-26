@@ -46,6 +46,12 @@ rfi:
     # the auto-close and reminder job; the advisory lock in RfiDeadlineJob keeps multiple instances from both running
     enabled: true
     job-interval: 60s
+  vendor:
+    # calendar months (UTC) a new qualification lasts when Legal gives no explicit date
+    qualification-months: 12
+    # the expiry/warning job; idempotent, guarded by an advisory lock
+    expiry-enabled: true
+    expiry-job-interval: 6h
   notify:
     from: ${RFI_MAIL_FROM:no-reply@rfi-portal.local}
     async: true

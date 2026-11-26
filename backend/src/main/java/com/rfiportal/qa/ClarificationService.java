@@ -10,7 +10,6 @@ import com.rfiportal.rfi.RfiStatus;
 import com.rfiportal.security.CurrentUser;
 import com.rfiportal.vendor.Vendor;
 import com.rfiportal.vendor.VendorRepository;
-import com.rfiportal.vendor.VendorStatus;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -209,7 +208,7 @@ public class ClarificationService {
         if (!me.has("vendor_role") || me.userId() == null) {
             throw rfiNotFound();
         }
-        return vendors.findByUserId(me.userId()).filter(v -> v.getStatus() == VendorStatus.QUALIFIED)
+        return vendors.findByUserId(me.userId()).filter(v -> v.isActivelyQualified(clock.instant()))
                 .orElseThrow(ClarificationService::rfiNotFound);
     }
 

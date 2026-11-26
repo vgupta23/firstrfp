@@ -58,23 +58,29 @@ public final class VendorDtos {
 
     public record DecisionRequest(@Size(max = 4000) String note) {}
 
+    /** Qualify/pre-vet body: an optional note and an optional ISO-instant expiry (default: now + configured months). */
+    public record QualifyRequest(@Size(max = 4000) String note, Instant qualifiedUntil) {}
+
     public record OwnerResponse(String name, String title, BigDecimal ownershipPercent) {}
 
     public record DocumentResponse(UUID id, DocumentType docType, String fileName, String contentType, Long sizeBytes,
             Instant uploadedAt, boolean current) {}
 
     public record VendorSummary(UUID id, String legalName, String contactEmail, VendorStatus status,
-            String decisionNote, String taxIdLast4, Instant createdAt, Instant updatedAt) {
+            String decisionNote, String taxIdLast4, Instant createdAt, Instant updatedAt, Instant qualifiedUntil,
+            Instant expiredAt) {
         static VendorSummary from(Vendor v) {
             return new VendorSummary(v.getId(), v.getLegalName(), v.getContactEmail(), v.getStatus(),
-                    v.getDecisionNote(), v.getTaxIdLast4(), v.getCreatedAt(), v.getUpdatedAt());
+                    v.getDecisionNote(), v.getTaxIdLast4(), v.getCreatedAt(), v.getUpdatedAt(), v.getQualifiedUntil(),
+                    v.getExpiredAt());
         }
     }
 
     public record VendorResponse(UUID id, String legalName, String dba, String contactEmail, String entityType,
             String taxIdLast4, String duns, Integer yearEstablished, String employeeRange, String naics,
             String website, Map<String, Object> addresses, List<OwnerResponse> owners, Authority competentAuthority,
-            VendorStatus status, String decisionNote, List<DocumentResponse> documents) {
+            VendorStatus status, String decisionNote, List<DocumentResponse> documents, Instant qualifiedUntil,
+            Instant expiredAt) {
 
         static VendorResponse from(Vendor v, List<VendorDocument> docsNewestFirst) {
             java.util.Set<DocumentType> seen = new java.util.HashSet<>();
@@ -88,7 +94,7 @@ public final class VendorDtos {
                     v.getOwners().stream()
                             .map(o -> new OwnerResponse(o.getName(), o.getTitle(), o.getOwnershipPercent())).toList(),
                     new Authority(v.getCaFirstName(), v.getCaLastName(), v.getCaTitle(), v.getCaPhone()),
-                    v.getStatus(), v.getDecisionNote(), docs);
+                    v.getStatus(), v.getDecisionNote(), docs, v.getQualifiedUntil(), v.getExpiredAt());
         }
     }
 }

@@ -14,7 +14,9 @@ public interface VendorRepository extends JpaRepository<Vendor, UUID> {
 
     Optional<Vendor> findByUserId(UUID userId);
 
-    boolean existsByUserIdAndStatus(UUID userId, VendorStatus status);
+    @Query("select count(v) > 0 from Vendor v where v.userId = :userId and v.status = com.rfiportal.vendor.VendorStatus.QUALIFIED "
+            + "and (v.qualifiedUntil is null or v.qualifiedUntil > :now)")
+    boolean existsActivelyQualified(@Param("userId") UUID userId, @Param("now") java.time.Instant now);
 
     List<Vendor> findByStatusOrderByCreatedAtDesc(VendorStatus status);
 

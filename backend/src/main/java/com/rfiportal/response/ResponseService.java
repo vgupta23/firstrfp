@@ -18,7 +18,6 @@ import com.rfiportal.rfi.RfiVersionRepository;
 import com.rfiportal.security.CurrentUser;
 import com.rfiportal.vendor.Vendor;
 import com.rfiportal.vendor.VendorRepository;
-import com.rfiportal.vendor.VendorStatus;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
@@ -185,7 +184,7 @@ public class ResponseService {
 
     @Transactional(readOnly = true)
     public OwnResponse getOwn(CurrentUser me, UUID rfiId) {
-        Vendor vendor = vendors.findByUserId(me.userId()).filter(v -> v.getStatus() == VendorStatus.QUALIFIED)
+        Vendor vendor = vendors.findByUserId(me.userId()).filter(v -> v.isActivelyQualified(clock.instant()))
                 .orElseThrow(ResponseService::rfiNotFound);
         return responses.findByRfiIdAndVendorId(rfiId, vendor.getId()).map(r -> OwnResponse.from(r, differs(r)))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No response"));
@@ -235,7 +234,7 @@ public class ResponseService {
     }
 
     private Vendor qualifiedVendorForUpdate(CurrentUser me) {
-        return vendors.findForUpdateByUserId(me.userId()).filter(v -> v.getStatus() == VendorStatus.QUALIFIED)
+        return vendors.findForUpdateByUserId(me.userId()).filter(v -> v.isActivelyQualified(clock.instant()))
                 .orElseThrow(ResponseService::rfiNotFound);
     }
 
