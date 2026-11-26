@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { exportResponses, listResponses, type ExportFormat, listVersions, rfiKeys, type RfiVersion, type StaffResponse } from '../api/rfis';
+import { exportResponses, getRfi, listResponses, type ExportFormat, listVersions, rfiKeys, type RfiVersion, type StaffResponse } from '../api/rfis';
 import { ErrorAlert } from '../components/ErrorAlert';
 import { RetryableLazy } from '../components/RetryableLazy';
 import { formatLocal } from '../components/formatDate';
@@ -29,10 +29,13 @@ export function RfiResponses() {
   const responses = useQuery({ queryKey: rfiKeys.responses(id), queryFn: () => listResponses(id) });
   const versions = useQuery({ queryKey: rfiKeys.versions(id), queryFn: () => listVersions(id) });
 
+  const rfi = useQuery({ queryKey: rfiKeys.detail(id), queryFn: () => getRfi(id) });
   const download = useMutation({
     mutationFn: async (format: ExportFormat) => {
       const stamp = new Date().toISOString().slice(0, 10).replaceAll('-', '');
-      saveBlob(await exportResponses(id, format), `responses-${stamp}.${format}`);
+      const number = rfi.data?.rfiNumber?.replace(/[^A-Za-z0-9._-]/g, '');
+      const base = number ? `${number}-responses` : 'responses';
+      saveBlob(await exportResponses(id, format), `${base}-${stamp}.${format}`);
     },
   });
 

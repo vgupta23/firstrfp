@@ -22,7 +22,7 @@ vi.mock('../components/saveBlob', () => ({ saveBlob: vi.fn() }));
 
 vi.mock('../api/rfis', async (orig) => {
   const real = await orig<typeof import('../api/rfis')>();
-  return { ...real, listRfis: vi.fn(), listResponses: vi.fn(), listVersions: vi.fn(), getHistory: vi.fn() };
+  return { ...real, listRfis: vi.fn(), listResponses: vi.fn(), listVersions: vi.fn(), getRfi: vi.fn(), getHistory: vi.fn() };
 });
 
 const EVIL = '<img src=x onerror=alert(1)>';
@@ -71,6 +71,7 @@ function wrap(ui: React.ReactNode, roles: string[] = ['legal_role'], path = '/rf
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(rfisApi.listVersions).mockResolvedValue([version('ver1', 1, 'Question one')]);
+  vi.mocked(rfisApi.getRfi).mockResolvedValue({ id: 'r1', rfiNumber: 'RFI-2026-0007' } as Rfi);
 });
 
 describe('RfiResponses', () => {
@@ -130,6 +131,17 @@ describe('RfiResponses export', () => {
     expect(screen.queryByRole('button', { name: /export/i })).toBeNull();
   });
 
+  it('falls back to a plain filename when the RFI number is unavailable', async () => {
+    const user = userEvent.setup();
+    vi.mocked(rfisApi.getRfi).mockRejectedValue(new Error('nope'));
+    vi.mocked(client.apiBlob).mockResolvedValue(new Blob(['x']));
+    vi.mocked(rfisApi.listResponses).mockResolvedValue([response('a', 'Acme Ltd', 'ver1', {})]);
+    wrap(<RfiResponses />);
+    await user.click(await screen.findByRole('button', { name: 'Export CSV' }));
+    await waitFor(() => expect(saver.saveBlob).toHaveBeenCalled());
+    expect(vi.mocked(saver.saveBlob).mock.calls[0]![1]).toMatch(/^responses-\d{8}\.csv$/);
+  });
+
   it('exports csv and excel through apiBlob and saves the file', async () => {
     const user = userEvent.setup();
     const blob = new Blob(['x']);
@@ -140,7 +152,7 @@ describe('RfiResponses export', () => {
     await waitFor(() => expect(saver.saveBlob).toHaveBeenCalledTimes(1));
     expect(client.apiBlob).toHaveBeenLastCalledWith('/api/rfis/r1/responses/export?format=csv');
     expect(vi.mocked(saver.saveBlob).mock.calls[0]![0]).toBe(blob);
-    expect(vi.mocked(saver.saveBlob).mock.calls[0]![1]).toMatch(/^responses-\d{8}\.csv$/);
+    expect(vi.mocked(saver.saveBlob).mock.calls[0]![1]).toMatch(/^RFI-2026-0007-responses-\d{8}\.csv$/);
     await user.click(screen.getByRole('button', { name: 'Export Excel' }));
     await waitFor(() => expect(saver.saveBlob).toHaveBeenCalledTimes(2));
     expect(client.apiBlob).toHaveBeenLastCalledWith('/api/rfis/r1/responses/export?format=xlsx');
