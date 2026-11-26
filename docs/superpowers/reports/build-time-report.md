@@ -1,17 +1,17 @@
 # RFI Portal: Build Time Report
 
-_Generated 2026-11-26T09:00:04-06:00 by `gen_build_report.py` from git history and `task-metrics.json`._
+_Generated 2026-11-26T09:13:55-06:00 by `gen_build_report.py` from git history and `task-metrics.json`._
 
 ## Summary
 
 | Measure | Value |
 |---|---|
 | Brainstorming + design + plan (session start approx. 15:15 to plan commit 15:53, 2026-11-25) | 38m 41s (start time approximate) |
-| Build wall-clock (plan commit to last task commit 2026-11-26 08:55) | 17h 02m |
+| Build wall-clock (plan commit to last task commit 2026-11-26 09:12) | 17h 18m |
 | Minus user pause(s) | 3h 17m |
-| **Build time excluding pauses** | **13h 45m** |
-| Tasks completed | 23 of 26 |
-| Tasks with fix rounds after review | 15 of 23 (total fix rounds: 18) |
+| **Build time excluding pauses** | **14h 01m** |
+| Tasks completed | 24 of 26 |
+| Tasks with fix rounds after review | 16 of 24 (total fix rounds: 19) |
 | Spans flagged as containing idle/sleep time (> 90 min) | T21 (2h 22m), T22 (7h 45m) |
 
 ## Per-task time
@@ -43,9 +43,9 @@ Time per task = last commit of the task minus the last commit of the previous ta
 | T21 | Vendor clarification Q&A | 4 | 1 | 11-26 00:40 | 5h 39m | 3h 17m | **2h 22m** ⚠ | 279 frontend / 333 backend |
 | T22 | Vendor qualification expiry | 2 | 0 | 11-26 08:26 | 7h 45m | - | **7h 45m** ⚠ | 290 frontend / 351 backend |
 | T23 | Security hardening and retention | 5 | 1 | 11-26 08:55 | 29m 37s | - | **29m 37s** | 293 frontend / 401 backend / 12 real-Keycloak ITs |
-| T24 | Response export (CSV/Excel) | - | - | pending | - | - | - | - |
-| T16 | End-to-end smoke test and docs | - | - | pending | - | - | - | - |
-| T25 | Deploy to Docker Desktop | - | - | pending | - | - | - | - |
+| T24 | Response export (CSV/Excel) | 4 | 1 | 11-26 09:12 | 16m 26s | - | **16m 26s** | 298 frontend / 430 backend |
+| T25 | Deploy: Dockerfiles, compose app profile, Docker Desktop run | - | - | pending | - | - | - | - |
+| T16 | End-to-end browser test (Playwright) against the deployed stack, and docs | - | - | pending | - | - | - | - |
 
 ⚠ = the span is longer than 90 minutes after removing the known pause; it most likely includes time the machine was asleep or heavily loaded (for example the harness reported about 4.2 hours for the Task 22 implementer overnight). Treat those rows as upper bounds.
 
@@ -69,6 +69,7 @@ Time per task = last commit of the task minus the last commit of the previous ta
 - **T21 Vendor clarification Q&A** (1 fix round): Global NUL-character rejection added; fix round spanned the user pause.
 - **T22 Vendor qualification expiry** (0 fix rounds): Implementer ran about 4.2 h of harness-reported time (machine under load / asleep overnight).
 - **T23 Security hardening and retention** (1 fix round): Review found MFA bypass via admin-cli direct grant.
+- **T24 Response export (CSV/Excel)** (1 fix round): Review found a formula-injection bypass in the export sanitiser (invisible characters hid a leading '='); fixed with round-trip tests on the real CSV/XLSX bytes.
 
 ## Method and caveats
 
