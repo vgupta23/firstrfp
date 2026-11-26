@@ -11,6 +11,8 @@ public interface SubmittedResponseRepository extends JpaRepository<SubmittedResp
 
     List<SubmittedResponse> findByRfiIdAndStatusOrderBySubmittedAtAsc(UUID rfiId, ResponseStatus status);
 
+    long countByRfiIdAndStatus(UUID rfiId, ResponseStatus status);
+
     /** True when a SUBMITTED response to the RFI refers to the file in its submitted answers (what staff may open). */
     @org.springframework.data.jpa.repository.Query(value = "select count(*) > 0 from rfi_responses where rfi_id = ?1 "
             + "and status = 'SUBMITTED' and lower(submitted_json::text) like concat('%attachment:', lower(?2), '%')",
