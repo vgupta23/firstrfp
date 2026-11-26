@@ -115,7 +115,7 @@ export function QuestionBankPage() {
         <input id="bank-cat" value={category} onChange={(e) => setCategory(e.target.value)} />
         <label htmlFor="bank-q">Search</label>
         <input id="bank-q" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <button type="button" onClick={() => setDraft({ id: null, category: '', tags: '', json: TEMPLATE })}>Add question</button>
+        <button type="button" className="btn-accent" onClick={() => setDraft({ id: null, category: '', tags: '', json: TEMPLATE })}>Add question</button>
       </div>
       {draft && <Editor key={draft.id ?? 'new'} draft={draft} onDone={() => setDraft(null)} />}
       <ErrorAlert error={bank.error ?? deactivate.error} />

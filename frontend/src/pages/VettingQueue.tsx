@@ -122,8 +122,8 @@ function Detail({ vendorId }: { vendorId: string }) {
   const actionError = qualify.error ?? reject.error ?? prevet.error;
 
   return (
-    <div className="panel">
-      <h2>{v.legalName} <span className="badge">{v.status}</span></h2>
+    <div className="panel panel-accent">
+      <h2>{v.legalName} <span className={`badge${v.status === 'DOCS_SUBMITTED' ? ' badge-pending' : ''}`}>{v.status}</span></h2>
       <dl>
         <dt>Contact</dt><dd>{v.contactEmail}</dd>
         <dt>Entity type</dt><dd>{v.entityType}{v.dba ? `, DBA ${v.dba}` : ''}</dd>

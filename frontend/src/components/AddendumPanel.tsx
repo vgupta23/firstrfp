@@ -249,7 +249,7 @@ function AddendumItem({ a, isOwner, isLegal, onChanged, editing, setEditing }: I
         Addendum {a.number}: {a.title}
       </h3>
       <p className="muted">
-        <span className="chip">{STATUS_LABEL[a.status]}</span>
+        <span className={`chip${a.status === 'LEGAL_REVIEW' ? ' chip-pending' : ''}`}>{STATUS_LABEL[a.status]}</span>
         {a.publishedAt && (
           <>
             {' '}

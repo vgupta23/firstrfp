@@ -43,13 +43,28 @@
   --transition: 150ms ease;
 }
 
-/* ---------- light ---------- */
+/* ---------- light ----------
+ * Warm accent (light theme only). Blue stays the PRIMARY colour (primary buttons, links, focus rings, the "RFP" wordmark);
+ * orange is a restrained SECONDARY accent with fixed roles, and appears nowhere else:
+ *   1. active side-nav item     soft orange tint + orange left bar (text stays navy)
+ *   2. tabs and page titles     orange underline under the selected tab; short orange bar under each h1
+ *   3. "needs attention" chips  orange tint + dark orange text for pending states (Legal review, response draft,
+ *                               open clarification, vendor documents submitted); published/active stay blue,
+ *                               approved/submitted green, closed/withdrawn slate, rejected/danger red
+ *   4. secondary call to action .btn-accent (filled burnt orange, white text): "Register your company", "Add question"
+ *   5. hero banner and logo sun gradient ends in warm orange; sun disc is orange
+ *   6. summary cards            3px orange top rule on .panel-accent cards only
+ *   7. tables                   warm tint on row hover and under the header
+ * Orange TEXT uses --accent-text (>= 4.5:1); orange FILLS carrying white text use --accent-strong; --accent is for
+ * bars/borders (>= 3:1 on white). Every rule that paints orange is scoped to the non-dark html element (see the
+ * "warm accents" section at the end of this file), so the dark theme is untouched. Page background is a faint warm off-white.
+ */
 :root, [data-theme="light"] {
   color-scheme: light;
-  --bg: #f3f7fc;
+  --bg: #f8f5f1;
   --surface: #ffffff;
-  --surface-2: #eaf1fa;
-  --border: #d2ddec;
+  --surface-2: #f1ece6;
+  --border: #e0d9cf;
   --border-strong: #6f819c;
   --text: #0e1a2e;
   --text-muted: #44546d;
@@ -64,16 +79,33 @@
   --danger-solid: #b91c1c;
   --danger-solid-hover: #991b1b;
   --on-danger: #ffffff;
-  --accent-text: #8a5a0c;
   --focus-ring-color: #1d4ed8;
 
+  --orange-50: #fff7ed;
+  --orange-100: #ffedd5;
+  --orange-200: #fed7aa;
+  --orange-500: #f97316;
+  --orange-600: #ea580c;
+  --orange-700: #c2410c;
+  --orange-800: #9a3412;
+  --accent: #ea580c;
+  --accent-strong: #c2410c;
+  --accent-strong-hover: #9a3412;
+  --accent-soft: #ffedd5;
+  --accent-wash: #fff7ed;
+  --accent-border: #f2b27d;
+  --accent-text: #9a3412;
+  --on-accent: #ffffff;
+  --accent-sun: #fb923c;
+  --hero-warm: #f4a261;
+
   --nav-bg: #ffffff;
-  --nav-hover-bg: #eaf1fa;
-  --nav-active-bg: #dbeafe;
+  --nav-hover-bg: #f1ece6;
+  --nav-active-bg: #ffedd5;
   --nav-active-text: #1e3a8a;
   --tab-active-bg: #1d4ed8;
-  --row-hover: #eef4fc;
-  --row-zebra: #f7faff;
+  --row-hover: #fff3e6;
+  --row-zebra: #fcfaf7;
 
   --success-fg: #14532d;
   --success-bg: #dcfce7;
@@ -102,7 +134,7 @@
   --logo-ridge-back: #9cc4ff;
   --logo-ridge-mid: #5f9bf5;
   --logo-ridge-front: #1c3f9e;
-  --logo-sun: #f0c77a;
+  --logo-sun: #fb923c;
   --logo-name: #0e1a2e;
   --logo-rfp: #1d4ed8;
 
@@ -422,3 +454,23 @@ tbody:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"
   .landing-actions .btn { width: 100%; }
   .public-top { padding: var(--space-2) var(--space-3); }
 }
+
+/* ---------- warm accents (light theme only; see the role list above the light tokens) ---------- */
+html:not([data-theme="dark"]) .sidenav a.active { box-shadow: inset 3px 0 var(--accent); }
+html:not([data-theme="dark"]) .hero { background: linear-gradient(115deg, var(--hero-from) 0%, var(--hero-to) 58%, var(--hero-warm) 100%); }
+html:not([data-theme="dark"]) .hero-sun { background: var(--accent-sun); box-shadow: 0 0 24px 6px rgba(251, 146, 60, 0.4); }
+html:not([data-theme="dark"]) .content h1::after,
+html:not([data-theme="dark"]) .public-card h1::after { content: ""; display: block; width: 2.5rem; height: 3px; margin-top: var(--space-2); border-radius: 2px; background: var(--accent); }
+html:not([data-theme="dark"]) .landing-intro h1::after { margin-left: auto; margin-right: auto; }
+html:not([data-theme="dark"]) [role='tab'][aria-selected='true'] { box-shadow: inset 0 -3px 0 var(--accent-sun); }
+html:not([data-theme="dark"]) .badge-legal_review,
+html:not([data-theme="dark"]) .badge-response-draft,
+html:not([data-theme="dark"]) .badge-pending,
+html:not([data-theme="dark"]) .chip-pending,
+html:not([data-theme="dark"]) .chip-open { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent-border); }
+html:not([data-theme="dark"]) .btn-accent,
+html:not([data-theme="dark"]) .btn-accent:link,
+html:not([data-theme="dark"]) .btn-accent:visited { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--on-accent); }
+html:not([data-theme="dark"]) .btn-accent:hover:not(:disabled) { background: var(--accent-strong-hover); border-color: var(--accent-strong-hover); color: var(--on-accent); }
+html:not([data-theme="dark"]) .panel-accent { border-top: 3px solid var(--accent); }
+html:not([data-theme="dark"]) th:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer) *)) { border-bottom-color: var(--accent-border); }

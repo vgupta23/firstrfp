@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Logo } from './Logo';
 
@@ -21,5 +22,14 @@ describe('Logo', () => {
   it('honours size', () => {
     render(<Logo size={64} />);
     expect(screen.getByRole('img', { name: 'FirstRFP' })).toHaveAttribute('width', '64');
+  });
+  it('paints the sun from --logo-sun (orange in light, sand in dark via theme.css), never a fixed colour', () => {
+    const { container } = render(<Logo />);
+    const sun = container.querySelector('circle')!;
+    expect(sun.getAttribute('style')).toContain('var(--logo-sun, #fb923c)');
+    const theme = readFileSync('src/styles/theme.css', 'utf8');
+    const sunOf = (re: RegExp) => re.exec(theme)![1].match(/--logo-sun:\s*(#\w+)/)![1];
+    expect(sunOf(/:root, \[data-theme="light"\] \{([^}]*)\}/)).toBe('#fb923c');
+    expect(sunOf(/html\[data-theme="dark"\] \{([^}]*)\}/)).toBe('#f0c77a');
   });
 });

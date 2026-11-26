@@ -77,10 +77,10 @@ function uploadErrorText(e: unknown): string {
 
 function Summary({ p }: { p: Profile }) {
   return (
-    <section className="panel" aria-label="Company summary">
+    <section className="panel panel-accent" aria-label="Company summary">
       <h2>Company</h2>
       <p>
-        Status: <span className="badge">{STATUS_LABELS[p.status]}</span>
+        Status: <span className={`badge${p.status === 'DOCS_SUBMITTED' ? ' badge-pending' : ''}`}>{STATUS_LABELS[p.status]}</span>
       </p>
       {p.status === 'REJECTED' && p.decisionNote && (
         <p className="banner">Legal&apos;s note: {p.decisionNote}</p>

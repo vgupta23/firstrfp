@@ -33,7 +33,7 @@ export function Logo({ size = 36, showWordmark = false }: Props) {
       </defs>
       <g clipPath={`url(#${clip})`}>
         <rect width="64" height="64" fill={`url(#${sky})`} />
-        <circle cx="42" cy="22" r="8.5" style={{ fill: 'var(--logo-sun, #f0c77a)' }} />
+        <circle cx="42" cy="22" r="8.5" style={{ fill: 'var(--logo-sun, #fb923c)' }} />
         <path d="M0 40 C10 30 20 31 30 37 C40 43 52 33 64 30 L64 64 L0 64Z" style={{ fill: 'var(--logo-ridge-back, #9cc4ff)' }} />
         <path d="M0 48 C12 40 22 42 34 48 C44 53 54 44 64 42 L64 64 L0 64Z" style={{ fill: 'var(--logo-ridge-mid, #5f9bf5)' }} />
         <path d="M0 56 C14 51 26 53 38 57 C48 60 58 54 64 53 L64 64 L0 64Z" style={{ fill: 'var(--logo-ridge-front, #1c3f9e)' }} />
