@@ -27,7 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const redirectToLogin = useCallback(() => {
     const returnTo = window.location.pathname + window.location.search;
-    void mgr.signinRedirect({ state: { returnTo } });
+    return mgr.signinRedirect({ state: { returnTo } });
   }, [mgr]);
 
   const blocked = useCallback(() => setError(BLOCKED_MESSAGE), []);

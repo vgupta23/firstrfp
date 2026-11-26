@@ -17,7 +17,7 @@ function lastRedirectAt(): number {
  * Starts a login redirect at most once per page load (single-flight) and refuses to start another
  * one within 30 seconds of the previous one (loop guard: valid token but the server answers 401).
  */
-export function guardedLogin(redirect: () => void, onBlocked: () => void): void {
+export function guardedLogin(redirect: () => void | Promise<unknown>, onBlocked: () => void): void {
   if (inFlight) return;
   if (Date.now() - lastRedirectAt() < WINDOW_MS) {
     onBlocked();
@@ -29,7 +29,25 @@ export function guardedLogin(redirect: () => void, onBlocked: () => void): void 
   } catch {
     /* sessionStorage unavailable: single-flight still applies */
   }
-  redirect();
+  // A redirect that fails (e.g. the identity provider is unreachable) must not leave the guard stuck: reset it so a
+  // later attempt can start, and tell the caller.
+  const failed = () => {
+    inFlight = false;
+    try {
+      window.sessionStorage.removeItem(KEY);
+    } catch {
+      /* ignore */
+    }
+    onBlocked();
+  };
+  try {
+    const result = redirect();
+    if (result && typeof (result as Promise<unknown>).then === 'function') {
+      (result as Promise<unknown>).then(undefined, failed);
+    }
+  } catch {
+    failed();
+  }
 }
 
 /** Call after the server accepted the session. */
