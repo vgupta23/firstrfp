@@ -59,4 +59,20 @@ describe('SurveyRespond file handlers', () => {
     await waitFor(() => expect(api.deleteResponseFile).toHaveBeenCalledWith('r1', ID));
     expect(api.deleteResponseFile).toHaveBeenCalledTimes(1);
   });
+
+  it('a removed file the SUBMITTED answers still refer to is never deleted', async () => {
+    const user = userEvent.setup();
+    const props = { rfiId: 'r1', surveyJson: SURVEY, answersJson: JSON.stringify(answers), readOnly: false, onChange: () => undefined };
+    const { rerender } = render(
+      <SurveyRespond {...props} savedAnswersJson={JSON.stringify(answers)} submittedAnswersJson={JSON.stringify(answers)} />,
+    );
+    await user.click((await screen.findAllByTitle(/remove this file/i))[0]);
+    // the draft no longer refers to it but the submitted version does
+    rerender(<SurveyRespond {...props} savedAnswersJson="{}" submittedAnswersJson={JSON.stringify(answers)} />);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(api.deleteResponseFile).not.toHaveBeenCalled();
+    // once a re-submit replaces the submitted version, the file is released
+    rerender(<SurveyRespond {...props} savedAnswersJson="{}" submittedAnswersJson="{}" />);
+    await waitFor(() => expect(api.deleteResponseFile).toHaveBeenCalledWith('r1', ID));
+  });
 });

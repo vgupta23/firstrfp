@@ -9,7 +9,7 @@ import { useVendorProfile } from './common';
 function Rfis() {
   const rfis = useQuery({ queryKey: vendorKeys.rfis, queryFn: listVendorRfis });
   const responses = useQuery({ queryKey: vendorKeys.responses, queryFn: listVendorResponses });
-  const responded = new Set((responses.data ?? []).map((r) => r.rfiId));
+  const responded = new Set((responses.data ?? []).filter((r) => r.status === 'SUBMITTED').map((r) => r.rfiId));
   return (
     <>
       {rfis.isPending && <p role="status">Loading…</p>}

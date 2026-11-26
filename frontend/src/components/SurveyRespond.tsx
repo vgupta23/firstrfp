@@ -11,8 +11,12 @@ interface Props {
   surveyJson: string;
   /** Existing answers (JSON object text) to pre-fill. */
   answersJson: string;
-  /** The vendor's last saved answers (changes after every successful save). */
+  /** The vendor's last saved DRAFT answers (changes after every successful save). */
   savedAnswersJson?: string;
+  /** The vendor's last SUBMITTED answers: files they refer to are never cleaned up. */
+  submittedAnswersJson?: string | null;
+  /** Filled with a function running the survey's own validation (shows its errors); true when everything is valid. */
+  validateRef?: { current: (() => boolean) | null };
   readOnly: boolean;
   onChange(answers: Record<string, unknown>): void;
 }
@@ -21,10 +25,20 @@ interface Props {
  * Vendor-facing form. Always built through createSafeModel. The app owns the Save button and all
  * completion messaging: the survey shows every question on one page with no navigation or completed page.
  */
-export default function SurveyRespond({ rfiId, surveyJson, answersJson, savedAnswersJson, readOnly, onChange }: Props) {
+export default function SurveyRespond({
+  rfiId,
+  surveyJson,
+  answersJson,
+  savedAnswersJson,
+  submittedAnswersJson,
+  validateRef,
+  readOnly,
+  onChange,
+}: Props) {
   // Answers seed the model once; later prop changes (e.g. the cache updated after a save) must not reset edits.
   const initialAnswers = useRef(answersJson);
   const savedRef = useRef(savedAnswersJson);
+  const submittedRef = useRef(submittedAnswersJson);
   const model = useMemo(() => {
     const m = createSafeModel(parseObject(surveyJson), { mode: readOnly ? 'display' : 'edit' });
     m.showNavigationButtons = 'none';
@@ -39,7 +53,11 @@ export default function SurveyRespond({ rfiId, surveyJson, answersJson, savedAns
 
   const handlers = useRef<FileHandlers | null>(null);
   useEffect(() => {
-    const h = installFileHandlers(model, { rfiId, savedAnswersJson: savedRef.current });
+    const h = installFileHandlers(model, {
+      rfiId,
+      savedAnswersJson: savedRef.current,
+      submittedAnswersJson: submittedRef.current,
+    });
     handlers.current = h;
     return () => {
       h.dispose();
@@ -47,11 +65,21 @@ export default function SurveyRespond({ rfiId, surveyJson, answersJson, savedAns
     };
   }, [model, rfiId]);
 
-  // After each successful save, files the vendor removed that the saved answers no longer refer to are deleted.
+  // After each successful save or submit, files the vendor removed that neither the draft nor the submitted answers
+  // refer to are deleted.
   useEffect(() => {
     savedRef.current = savedAnswersJson;
-    if (savedAnswersJson !== undefined) handlers.current?.afterSave(savedAnswersJson);
-  }, [savedAnswersJson]);
+    submittedRef.current = submittedAnswersJson;
+    if (savedAnswersJson !== undefined) handlers.current?.afterSave(savedAnswersJson, submittedAnswersJson);
+  }, [savedAnswersJson, submittedAnswersJson]);
+
+  useEffect(() => {
+    if (!validateRef) return;
+    validateRef.current = () => model.validate(true, true);
+    return () => {
+      validateRef.current = null;
+    };
+  }, [model, validateRef]);
 
   useEffect(() => {
     model.mode = readOnly ? 'display' : 'edit';

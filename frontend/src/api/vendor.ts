@@ -2,7 +2,7 @@ import { api, ApiError } from './client';
 import { config } from '../config';
 import type { RfiStatus } from './rfis';
 
-/** All vendor-facing API access lives here (Task 19 swaps the save endpoint for draft/submit in one place). */
+/** All vendor-facing API access lives here. */
 
 export type VendorStatus = 'REGISTERED' | 'DOCS_SUBMITTED' | 'QUALIFIED' | 'REJECTED' | 'EXPIRED';
 export type DocumentType = 'NDA' | 'CREDIT_CHECK' | 'OTHER';
@@ -92,16 +92,22 @@ export interface VendorRfi {
   status: RfiStatus;
 }
 
+export type ResponseStatus = 'DRAFT' | 'SUBMITTED' | 'WITHDRAWN';
+
+/** The vendor's own response: the draft they edit, their last submitted version and where they stand. */
 export interface OwnResponse {
   id: string;
   rfiId: string;
   versionId: string;
-  answersJson: string;
-  submittedAt: string;
+  draftJson: string | null;
+  submittedJson: string | null;
+  status: ResponseStatus;
+  submittedAt: string | null;
   updatedAt: string;
+  hasUnsubmittedChanges: boolean;
 }
 
-/** A vendor's own past response with the frozen survey version it answered. */
+/** A vendor's own past response with the frozen survey version it answered (submitted version if any, else the draft). */
 export interface OwnResponseDetail {
   rfiId: string;
   rfiNumber: string;
@@ -112,7 +118,8 @@ export interface OwnResponseDetail {
   versionNo: number;
   surveyJson: string;
   answersJson: string;
-  submittedAt: string;
+  status: ResponseStatus;
+  submittedAt: string | null;
   updatedAt: string;
 }
 
@@ -121,6 +128,8 @@ export interface ResponseSummary {
   rfiNumber: string;
   title: string;
   rfiStatus: RfiStatus;
+  status: ResponseStatus;
+  submittedAt: string | null;
   updatedAt: string;
 }
 
@@ -164,9 +173,20 @@ export async function getVendorResponse(rfiId: string): Promise<OwnResponse | nu
   }
 }
 
-/** Current save endpoint (create or update). Task 19 replaces this with draft/submit. */
+/** Saves the DRAFT only (create or update); staff keep seeing the last submitted version. */
 export const saveVendorResponse = (rfiId: string, answersJson: string) =>
   api<OwnResponse>(`/api/vendor/rfis/${seg(rfiId)}/response`, { method: 'PUT', body: JSON.stringify({ answersJson }) });
+
+/** Publishes the draft to staff; an optional answersJson is saved as the draft first. 400 lists missing required questions. */
+export const submitVendorResponse = (rfiId: string, answersJson?: string) =>
+  api<OwnResponse>(`/api/vendor/rfis/${seg(rfiId)}/response/submit`, {
+    method: 'POST',
+    body: answersJson === undefined ? undefined : JSON.stringify({ answersJson }),
+  });
+
+/** Hides a submitted response from staff (allowed while the RFI is open); it can be submitted again. */
+export const withdrawVendorResponse = (rfiId: string) =>
+  api<OwnResponse>(`/api/vendor/rfis/${seg(rfiId)}/response/withdraw`, { method: 'POST' });
 
 export class RegistrationError extends ApiError {
   readonly fields: string[];

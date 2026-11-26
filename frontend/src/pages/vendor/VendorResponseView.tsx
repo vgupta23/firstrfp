@@ -4,6 +4,7 @@ import { getVendorResponseDetail, vendorKeys } from '../../api/vendor';
 import { ErrorAlert } from '../../components/ErrorAlert';
 import { RetryableLazy } from '../../components/RetryableLazy';
 import { StatusBadge } from '../../components/StatusBadge';
+import { ResponseStatusChip } from '../../components/ResponseStatusChip';
 import { formatLocal } from '../../components/formatDate';
 
 const loadViewer = () => import('../../components/ResponseViewer');
@@ -27,8 +28,8 @@ export function VendorResponseView() {
         <>
           <h1>{detail.data.title}</h1>
           <p className="muted">
-            {detail.data.rfiNumber} · <StatusBadge status={detail.data.rfiStatus} /> · Submitted{' '}
-            {formatLocal(detail.data.submittedAt)} · Last updated {formatLocal(detail.data.updatedAt)}
+            {detail.data.rfiNumber} · <StatusBadge status={detail.data.rfiStatus} /> ·{' '}
+            <ResponseStatusChip status={detail.data.status} submittedAt={detail.data.submittedAt} /> · Last updated {formatLocal(detail.data.updatedAt)}
           </p>
           <RetryableLazy
             load={loadViewer}

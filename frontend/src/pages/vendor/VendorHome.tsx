@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { listVendorResponses, listVendorRfis, vendorKeys, type VendorProfile } from '../../api/vendor';
 import { ErrorAlert } from '../../components/ErrorAlert';
 import { StatusBadge } from '../../components/StatusBadge';
+import { ResponseStatusChip } from '../../components/ResponseStatusChip';
 import { Countdown } from '../../components/Countdown';
 import { formatLocal } from '../../components/formatDate';
 import { useVendorProfile } from './common';
@@ -76,7 +77,8 @@ export function VendorHome() {
             <tr>
               <th scope="col">RFI</th>
               <th scope="col">Title</th>
-              <th scope="col">Status</th>
+              <th scope="col">RFI status</th>
+              <th scope="col">Your response</th>
               <th scope="col">Last updated</th>
               <th scope="col">
                 <span className="visually-hidden">Actions</span>
@@ -90,6 +92,9 @@ export function VendorHome() {
                 <td>{r.title}</td>
                 <td>
                   <StatusBadge status={r.rfiStatus} />
+                </td>
+                <td>
+                  <ResponseStatusChip status={r.status} submittedAt={r.submittedAt} />
                 </td>
                 <td>{formatLocal(r.updatedAt)}</td>
                 <td>

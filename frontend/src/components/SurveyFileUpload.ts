@@ -15,15 +15,20 @@ export interface FileHandlerOptions {
   /** Deletes an uploaded file that no saved response refers to (default: the vendor delete endpoint). */
   remove?: (fileId: string) => Promise<void>;
   rfiId?: string;
-  /** The vendor's saved answers (JSON text); files they refer to are only deleted after the next save. */
+  /** The vendor's saved DRAFT answers (JSON text); files they refer to are only deleted after the next save. */
   savedAnswersJson?: string;
+  /** The last SUBMITTED answers; a file they refer to is never deleted by cleanup. */
+  submittedAnswersJson?: string | null;
 }
 
 export interface FileHandlers {
   /** Removes every handler this install added and revokes the blob URLs. Safe to call once per install. */
   dispose(): void;
-  /** Call after each successful save: deletes files the vendor removed that the saved answers no longer refer to. */
-  afterSave(savedAnswersJson: string): void;
+  /**
+   * Call after each successful DRAFT save (or submit): deletes files the vendor removed that neither the saved draft
+   * nor the submitted answers refer to.
+   */
+  afterSave(savedAnswersJson: string, submittedAnswersJson?: string | null): void;
 }
 
 function referencedIds(json: string): Set<string> {
@@ -46,7 +51,7 @@ export function installFileHandlers(model: Model, opts: FileHandlerOptions): Fil
   const download = opts.download ?? downloadAttachment;
   const remove = opts.remove ?? ((id: string) => deleteResponseFile(opts.rfiId ?? '', id));
   const urls = new Map<string, string>();
-  let savedIds = referencedIds(opts.savedAnswersJson ?? '');
+  let savedIds = referencedIds(`${opts.savedAnswersJson ?? ''} ${opts.submittedAnswersJson ?? ''}`);
   const pendingDrop = new Set<string>();
 
   for (const q of model.getAllQuestions(false, false, true)) {
@@ -130,8 +135,8 @@ export function installFileHandlers(model: Model, opts: FileHandlerOptions): Fil
       urls.forEach((u) => URL.revokeObjectURL(u));
       urls.clear();
     },
-    afterSave(savedAnswersJson: string) {
-      savedIds = referencedIds(savedAnswersJson);
+    afterSave(savedAnswersJson: string, submittedAnswersJson?: string | null) {
+      savedIds = referencedIds(`${savedAnswersJson} ${submittedAnswersJson ?? ''}`);
       const live = currentIds();
       for (const id of [...pendingDrop]) {
         if (!savedIds.has(id) && !live.has(id)) {

@@ -45,7 +45,8 @@ export interface StaffResponse {
   vendorId: string;
   vendorName: string;
   versionId: string;
-  answersJson: string;
+  /** The last submitted version; staff never see drafts. */
+  submittedJson: string;
   submittedAt: string;
   updatedAt: string;
 }

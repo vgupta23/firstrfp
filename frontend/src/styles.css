@@ -51,3 +51,5 @@ fieldset { margin: 1rem 0; border: 1px solid var(--border); border-radius: 6px; 
 
 button.link { background: none; border: 0; padding: 0; color: #1a56db; text-decoration: underline; cursor: pointer; font: inherit; }
 button.link:disabled { color: #6b7280; cursor: default; }
+.badge-response-submitted { background: #d6f0dc; }
+.badge-response-withdrawn { background: #e0e0e0; color: #444; }

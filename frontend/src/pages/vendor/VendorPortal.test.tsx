@@ -23,6 +23,8 @@ vi.mock('../../api/vendor', async (orig) => ({
   getVendorResponse: vi.fn(),
   getVendorResponseDetail: vi.fn(),
   saveVendorResponse: vi.fn(),
+  submitVendorResponse: vi.fn(),
+  withdrawVendorResponse: vi.fn(),
   listVendorResponses: vi.fn(),
 }));
 
@@ -66,7 +68,7 @@ const rfi = (over: Partial<VendorRfi> = {}): VendorRfi => ({
   title: 'Cloud hosting',
   description: null,
   surveyJson: JSON.stringify({ elements: [{ type: 'text', name: 'q1', title: 'Your name' }] }),
-  closeAt: '2026-12-31T17:30:00Z',
+  closeAt: '2099-12-31T17:30:00Z',
   status: 'PUBLISHED',
   ...over,
 });
@@ -76,6 +78,8 @@ const summary = (id: string, status: ResponseSummary['rfiStatus']): ResponseSumm
   rfiNumber: `RFI-${id}`,
   title: `Title ${id}`,
   rfiStatus: status,
+  status: 'DRAFT',
+  submittedAt: null,
   updatedAt: '2026-02-02T10:00:00Z',
 });
 
@@ -175,15 +179,20 @@ describe('Dashboard', () => {
     expect(await screen.findByText(/you have not responded to any rfi yet/i)).toBeInTheDocument();
     unmount();
 
-    vi.mocked(vendorApi.listVendorResponses).mockResolvedValue([summary('1', 'PUBLISHED'), summary('2', 'CLOSED')]);
+    vi.mocked(vendorApi.listVendorResponses).mockResolvedValue([
+      summary('1', 'PUBLISHED'),
+      { ...summary('2', 'CLOSED'), status: 'SUBMITTED', submittedAt: '2026-02-01T10:00:00Z' },
+    ]);
     renderAt('/vendor');
     const rows = await screen.findAllByRole('row');
     expect(rows).toHaveLength(3);
     expect(within(rows[1]!).getByText('RFI-1')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('Title 1')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('Published')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('Draft')).toBeInTheDocument();
     expect(within(rows[1]!).getByRole('link', { name: /edit response/i })).toHaveAttribute('href', '/vendor/rfis/1');
     expect(within(rows[2]!).getByText('Closed')).toBeInTheDocument();
+    expect(within(rows[2]!).getByText(`Submitted ${formatLocal('2026-02-01T10:00:00Z')}`)).toBeInTheDocument();
     expect(within(rows[2]!).getByRole('link', { name: /view response/i })).toHaveAttribute('href', '/vendor/responses/2');
   });
 
@@ -312,6 +321,7 @@ describe('Response history', () => {
     versionNo: 1,
     surveyJson: JSON.stringify({ elements: [{ type: 'text', name: 'q1', title: 'Your name' }] }),
     answersJson: JSON.stringify({ q1: 'Cora' }),
+    status: 'SUBMITTED',
     submittedAt: '2026-02-01T10:00:00Z',
     updatedAt: '2026-02-02T10:00:00Z',
     ...over,
@@ -380,86 +390,186 @@ describe('Active RFIs', () => {
 
   it('lists published RFIs with deadline and whether the vendor responded', async () => {
     vi.mocked(vendorApi.listVendorRfis).mockResolvedValue([rfi(), rfi({ id: 'r2', rfiNumber: 'RFI-2', title: 'Other' })]);
-    vi.mocked(vendorApi.listVendorResponses).mockResolvedValue([summary('r1', 'PUBLISHED')]);
+    vi.mocked(vendorApi.listVendorResponses).mockResolvedValue([{ ...summary('r1', 'PUBLISHED'), status: 'SUBMITTED' }]);
     renderAt('/vendor/rfis');
     const rows = await screen.findAllByRole('row');
     expect(rows).toHaveLength(3);
     expect(within(rows[1]!).getByRole('link', { name: 'Cloud hosting' })).toHaveAttribute('href', '/vendor/rfis/r1');
     expect(within(rows[1]!).getByText(/Responded/)).toBeInTheDocument();
-    expect(within(rows[1]!).getByText(formatLocal('2026-12-31T17:30:00Z'))).toBeInTheDocument();
+    expect(within(rows[1]!).getByText(formatLocal('2099-12-31T17:30:00Z'))).toBeInTheDocument();
     expect(within(rows[2]!).getByText(/Not yet/)).toBeInTheDocument();
   });
 });
 
+const ownResponse = (over: Partial<vendorApi.OwnResponse> = {}): vendorApi.OwnResponse => ({
+  id: 'x',
+  rfiId: 'r1',
+  versionId: 'ver',
+  draftJson: JSON.stringify({ q1: 'Cora' }),
+  submittedJson: null,
+  status: 'DRAFT',
+  submittedAt: null,
+  updatedAt: '2026-02-01T10:00:00Z',
+  hasUnsubmittedChanges: false,
+  ...over,
+});
+
 describe('Respond', () => {
-  it('respond_submitsAnswers', async () => {
+  it('Respond_savesDraft_keepingEdits', async () => {
     vi.mocked(vendorApi.getVendorRfi).mockResolvedValue(rfi());
-    vi.mocked(vendorApi.saveVendorResponse).mockResolvedValue({
-      id: 'x',
-      rfiId: 'r1',
-      versionId: 'ver',
-      answersJson: JSON.stringify({ q1: 'Cora' }),
-      submittedAt: '2026-02-01T10:00:00Z',
-      updatedAt: '2026-02-01T10:00:00Z',
-    });
+    vi.mocked(vendorApi.saveVendorResponse).mockResolvedValue(ownResponse());
     const user = userEvent.setup();
     renderAt('/vendor/rfis/r1');
     expect(await screen.findByText('Cloud hosting')).toBeInTheDocument();
     expect(screen.getByText(/deadline/i)).toBeInTheDocument();
     await user.type(await screen.findByRole('textbox'), 'Cora');
-    await user.click(screen.getByRole('button', { name: /^save$/i }));
+    await user.click(screen.getByRole('button', { name: /^save draft$/i }));
     await waitFor(() => expect(vendorApi.saveVendorResponse).toHaveBeenCalledTimes(1));
     const [id, json] = vi.mocked(vendorApi.saveVendorResponse).mock.calls[0]!;
     expect(id).toBe('r1');
     expect(JSON.parse(json)).toEqual({ q1: 'Cora' });
-    expect(await screen.findByRole('status', { name: '' })).toBeTruthy();
-    expect(screen.getByText(/response saved/i)).toBeInTheDocument();
+    expect(await screen.findByText(/draft saved/i)).toBeInTheDocument();
     expect(screen.getByRole('textbox')).toHaveValue('Cora'); // edits survive the save
+    expect(vendorApi.submitVendorResponse).not.toHaveBeenCalled();
   });
 
-  it('prefills from the existing response and reports save errors', async () => {
+  it('Respond_showsSaveDraftAndSubmitButtons_andConfirmDialog', async () => {
     vi.mocked(vendorApi.getVendorRfi).mockResolvedValue(rfi());
-    vi.mocked(vendorApi.getVendorResponse).mockResolvedValue({
-      id: 'x',
-      rfiId: 'r1',
-      versionId: 'ver',
-      answersJson: JSON.stringify({ q1: 'Earlier' }),
-      submittedAt: '2026-02-01T10:00:00Z',
-      updatedAt: '2026-02-01T10:00:00Z',
-    });
+    vi.mocked(vendorApi.submitVendorResponse).mockResolvedValue(
+      ownResponse({ status: 'SUBMITTED', submittedJson: JSON.stringify({ q1: 'Cora' }), submittedAt: '2026-02-01T10:00:00Z' }),
+    );
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const user = userEvent.setup();
+    renderAt('/vendor/rfis/r1');
+    expect(await screen.findByRole('button', { name: /^save draft$/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /withdraw/i })).toBeNull(); // nothing submitted yet
+    expect(screen.getByText('Draft')).toBeInTheDocument();
+    await user.type(await screen.findByRole('textbox'), 'Cora');
+    await user.click(screen.getByRole('button', { name: /^submit response$/i }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(vendorApi.submitVendorResponse).not.toHaveBeenCalled(); // cancelled
+    await user.click(screen.getByRole('button', { name: /^submit response$/i }));
+    await waitFor(() => expect(vendorApi.submitVendorResponse).toHaveBeenCalledTimes(1));
+    const [id, json] = vi.mocked(vendorApi.submitVendorResponse).mock.calls[0]!;
+    expect(id).toBe('r1');
+    expect(JSON.parse(json!)).toEqual({ q1: 'Cora' }); // unsaved edits travel with the submit
+    expect(await screen.findByText(new RegExp(`Response submitted ${formatLocal('2026-02-01T10:00:00Z')}`))).toBeInTheDocument();
+    expect(screen.getByText(`Submitted ${formatLocal('2026-02-01T10:00:00Z')}`)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /withdraw/i })).toBeInTheDocument();
+    confirm.mockRestore();
+  });
+
+  it('Respond_submitValidatesFirst_noConfirmNoRequest', async () => {
+    vi.mocked(vendorApi.getVendorRfi).mockResolvedValue(
+      rfi({ surveyJson: JSON.stringify({ elements: [{ type: 'text', name: 'q1', title: 'Your name', isRequired: true }] }) }),
+    );
+    const confirm = vi.spyOn(window, 'confirm');
+    const user = userEvent.setup();
+    renderAt('/vendor/rfis/r1');
+    await screen.findByRole('textbox'); // the lazily loaded form registers its validation
+    await user.click(screen.getByRole('button', { name: /^submit response$/i }));
+    expect(await screen.findByText(/correct the highlighted answers/i)).toBeInTheDocument();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(vendorApi.submitVendorResponse).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it('Respond_serverRejectsMissingRequired_showsItsMessage', async () => {
+    vi.mocked(vendorApi.getVendorRfi).mockResolvedValue(rfi());
+    vi.mocked(vendorApi.submitVendorResponse).mockRejectedValue(
+      new ApiError(400, 'Please answer the required questions: Your name', true),
+    );
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const user = userEvent.setup();
+    renderAt('/vendor/rfis/r1');
+    await user.click(await screen.findByRole('button', { name: /^submit response$/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Please answer the required questions: Your name');
+    vi.mocked(window.confirm).mockRestore();
+  });
+
+  it('Respond_showsUnsubmittedChangesBanner_andRevisedChip', async () => {
+    vi.mocked(vendorApi.getVendorRfi).mockResolvedValue(rfi());
+    vi.mocked(vendorApi.getVendorResponse).mockResolvedValue(
+      ownResponse({
+        status: 'SUBMITTED',
+        submittedAt: '2026-02-01T10:00:00Z',
+        submittedJson: JSON.stringify({ q1: 'Old' }),
+        draftJson: JSON.stringify({ q1: 'New' }),
+        hasUnsubmittedChanges: true,
+      }),
+    );
+    renderAt('/vendor/rfis/r1');
+    expect(await screen.findByDisplayValue('New')).toBeInTheDocument();
+    expect(screen.getByText(/you have unsubmitted changes/i)).toBeInTheDocument();
+    expect(screen.getByText('Submitted — revised draft pending')).toBeInTheDocument();
+  });
+
+  it('Respond_withdraw_confirmsThenShowsWithdrawn', async () => {
+    vi.mocked(vendorApi.getVendorRfi).mockResolvedValue(rfi());
+    vi.mocked(vendorApi.getVendorResponse).mockResolvedValue(
+      ownResponse({ status: 'SUBMITTED', submittedAt: '2026-02-01T10:00:00Z', submittedJson: JSON.stringify({ q1: 'Cora' }) }),
+    );
+    vi.mocked(vendorApi.withdrawVendorResponse).mockResolvedValue(
+      ownResponse({ status: 'WITHDRAWN', submittedAt: '2026-02-01T10:00:00Z', submittedJson: JSON.stringify({ q1: 'Cora' }) }),
+    );
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const user = userEvent.setup();
+    renderAt('/vendor/rfis/r1');
+    await user.click(await screen.findByRole('button', { name: /^withdraw$/i }));
+    expect(vendorApi.withdrawVendorResponse).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /^withdraw$/i }));
+    await waitFor(() => expect(vendorApi.withdrawVendorResponse).toHaveBeenCalledWith('r1'));
+    expect(await screen.findByText('Withdrawn')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^withdraw$/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /^submit response$/i })).toBeInTheDocument(); // can submit again
+    confirm.mockRestore();
+  });
+
+  it('prefills from the existing draft and reports save errors', async () => {
+    vi.mocked(vendorApi.getVendorRfi).mockResolvedValue(rfi());
+    vi.mocked(vendorApi.getVendorResponse).mockResolvedValue(ownResponse({ draftJson: JSON.stringify({ q1: 'Earlier' }) }));
     vi.mocked(vendorApi.saveVendorResponse).mockRejectedValue(new ApiError(500, 'boom'));
     const user = userEvent.setup();
     renderAt('/vendor/rfis/r1');
     expect(await screen.findByDisplayValue('Earlier')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^save$/i }));
+    await user.click(screen.getByRole('button', { name: /^save draft$/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent('boom');
   });
 
   it('respond_readOnly_whenClosed', async () => {
     vi.mocked(vendorApi.getVendorRfi).mockResolvedValue(rfi({ status: 'CLOSED' }));
-    vi.mocked(vendorApi.getVendorResponse).mockResolvedValue({
-      id: 'x',
-      rfiId: 'r1',
-      versionId: 'ver',
-      answersJson: JSON.stringify({ q1: 'Final' }),
-      submittedAt: '2026-02-01T10:00:00Z',
-      updatedAt: '2026-02-01T10:00:00Z',
-    });
+    vi.mocked(vendorApi.getVendorResponse).mockResolvedValue(
+      ownResponse({ status: 'SUBMITTED', draftJson: JSON.stringify({ q1: 'Final' }), submittedAt: '2026-02-01T10:00:00Z' }),
+    );
     renderAt('/vendor/rfis/r1');
     expect(await screen.findByDisplayValue('Final')).toHaveAttribute('readonly');
-    expect(screen.queryByRole('button', { name: /^save$/i })).toBeNull();
+    for (const name of [/^save draft$/i, /^submit response$/i, /^withdraw$/i]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
     expect(screen.getByText(/this rfi is closed/i)).toBeInTheDocument();
   });
 
-  it('turns read-only when the save is rejected with 409 (closed meanwhile)', async () => {
+  it('respond_readOnly_afterTheDeadline_evenWhileStillPublished', async () => {
+    vi.mocked(vendorApi.getVendorRfi).mockResolvedValue(rfi({ closeAt: '2020-01-01T00:00:00Z' }));
+    renderAt('/vendor/rfis/r1');
+    expect(await screen.findByText(/response deadline has passed/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^save draft$/i })).toBeNull();
+  });
+
+  it.each([
+    ['save draft', /^save draft$/i, 'saveVendorResponse'],
+    ['submit', /^submit response$/i, 'submitVendorResponse'],
+  ] as const)('turns read-only when %s is rejected with 409 (closed meanwhile)', async (_n, button, fn) => {
     vi.mocked(vendorApi.getVendorRfi).mockResolvedValue(rfi());
-    vi.mocked(vendorApi.saveVendorResponse).mockRejectedValue(new ApiError(409, 'This RFI is closed'));
+    vi.mocked(vendorApi[fn]).mockRejectedValue(new ApiError(409, 'The response deadline has passed'));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = userEvent.setup();
     renderAt('/vendor/rfis/r1');
     await user.type(await screen.findByRole('textbox'), 'x');
-    await user.click(screen.getByRole('button', { name: /^save$/i }));
+    await user.click(screen.getByRole('button', { name: button }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/closed/i);
-    await waitFor(() => expect(screen.queryByRole('button', { name: /^save$/i })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^save draft$/i })).toBeNull());
+    vi.mocked(window.confirm).mockRestore();
   });
 
   it('renders a survey title containing HTML as text', async () => {
@@ -516,9 +626,7 @@ describe('Respond attachments', () => {
     vi.mocked(attachmentsApi.downloadAttachment).mockResolvedValue(new Blob(['%PDF-']));
     URL.createObjectURL = vi.fn(() => 'blob:preview');
     URL.revokeObjectURL = vi.fn();
-    vi.mocked(vendorApi.saveVendorResponse).mockResolvedValue({
-      id: 'x', rfiId: 'r1', versionId: 'v', answersJson: '{}', submittedAt: '2026-02-01T10:00:00Z', updatedAt: '2026-02-01T10:00:00Z',
-    });
+    vi.mocked(vendorApi.saveVendorResponse).mockResolvedValue(ownResponse({ draftJson: '{}' }));
     const user = userEvent.setup();
     const { container } = renderAt('/vendor/rfis/r1');
     await screen.findByText('Proof');
@@ -528,7 +636,7 @@ describe('Respond attachments', () => {
     await user.click((await screen.findAllByText(/select file/i))[0]);
     await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, file);
     await waitFor(() => expect(attachmentsApi.uploadResponseFile).toHaveBeenCalledWith('r1', file));
-    await user.click(screen.getByRole('button', { name: /^save$/i }));
+    await user.click(screen.getByRole('button', { name: /^save draft$/i }));
     await waitFor(() => expect(vendorApi.saveVendorResponse).toHaveBeenCalledTimes(1));
     const [, json] = vi.mocked(vendorApi.saveVendorResponse).mock.calls[0]!;
     expect(JSON.parse(json)).toEqual({ proof: [{ name: 'proof.pdf', type: 'application/pdf', content: `attachment:${FILE_ID}` }] });

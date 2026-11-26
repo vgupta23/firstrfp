@@ -32,7 +32,7 @@ const response = (id: string, vendorName: string, versionId: string, answers: ob
   vendorId: `v-${id}`,
   vendorName,
   versionId,
-  answersJson: JSON.stringify(answers),
+  submittedJson: JSON.stringify(answers),
   submittedAt: '2026-02-01T10:00:00Z',
   updatedAt: '2026-02-02T10:00:00Z',
 });

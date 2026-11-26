@@ -17,7 +17,7 @@ function Detail({ response, versions }: { response: StaffResponse; versions: Rfi
     <RetryableLazy
       load={loadViewer}
       label="The response viewer"
-      componentProps={{ surveyJson: version.surveyJson, answersJson: response.answersJson }}
+      componentProps={{ surveyJson: version.surveyJson, answersJson: response.submittedJson }}
     />
   );
 }
