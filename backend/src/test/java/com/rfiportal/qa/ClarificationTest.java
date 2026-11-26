@@ -5,6 +5,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.rfiportal.notify.NotificationService;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.LoggerFactory;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.rfiportal.notify.DomainEvents.ClarificationAnswered;
 import com.rfiportal.notify.DomainEvents.ClarificationAsked;
@@ -50,17 +59,35 @@ class ClarificationTest extends WorkflowTestSupport {
         @Bean
         @Primary
         TestClock testClock() { return new TestClock(); }
+
+        @Bean
+        FailingAskListener failingAskListener() { return new FailingAskListener(); }
+    }
+
+    /** Fails the ask transaction just before commit while armed (to prove a failed ask does not burn a rate slot). */
+    static class FailingAskListener {
+        volatile boolean armed;
+
+        @org.springframework.transaction.event.TransactionalEventListener(
+                phase = org.springframework.transaction.event.TransactionPhase.BEFORE_COMMIT)
+        void on(ClarificationAsked e) {
+            if (armed) {
+                throw new IllegalStateException("forced failure");
+            }
+        }
     }
 
     @Autowired TestClock clock;
+    @Autowired FailingAskListener failing;
+    @Autowired ClarificationService service;
     @Autowired RecordingMailSender mail;
     @Autowired ApplicationEvents events;
 
     @BeforeEach
-    void reset() { mail.reset(); clock.fixed = null; }
+    void reset() { mail.reset(); clock.fixed = null; failing.armed = false; }
 
     @AfterEach
-    void unpin() { clock.fixed = null; }
+    void unpin() { clock.fixed = null; failing.armed = false; }
 
     // ---- helpers
 
@@ -279,8 +306,13 @@ class ClarificationTest extends WorkflowTestSupport {
         UUID rfi = publishedRfi();
         UUID c = asked(rfi, qualified(), "Q?");
         answer(c, sme(), "Pub?", "v1").andExpect(status().isOk());
+        Instant firstAt = answeredAt(c);
         mail.reset();
+        clock.fixed = Instant.now().plusSeconds(120);
         answer(c, sme(), "Pub?", "v2 edited").andExpect(status().isOk());
+        assertThat(answeredAt(c)).isEqualTo(firstAt);
+        assertThat(jdbc.queryForObject("select last_edited_at from clarifications where id = ?",
+                java.sql.Timestamp.class, c).toInstant()).isEqualTo(clock.fixed.truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         assertThat(mailWithSubject("Clarification published")).isEmpty();
         assertThat(mail.sent()).isEmpty();
         assertThat(jdbc.queryForObject("select answer_text from clarifications where id = ?", String.class, c))
@@ -406,7 +438,7 @@ class ClarificationTest extends WorkflowTestSupport {
             assertThat(list).hasSize(1);
             JsonNode n = list.get(0);
             assertThat(fields(n)).containsExactly("answerText", "answeredAt", "answeredBy", "askedAt",
-                    "askedByVendorId", "askedByVendorLegalName", "id", "publicQuestionText", "questionText", "rfiId", "status",
+                    "askedByVendorId", "askedByVendorLegalName", "id", "lastEditedAt", "publicQuestionText", "questionText", "rfiId", "status",
                     "unpublishedAt", "unpublishedBy");
             assertThat(n.get("questionText").asText()).isEqualTo("Original text");
             assertThat(n.get("askedByVendorLegalName").asText()).isEqualTo("Co " + email(v).replace("@example.com", ""));
@@ -424,7 +456,144 @@ class ClarificationTest extends WorkflowTestSupport {
                 + "and entity_id = ?", UUID.class, c.toString())).isEqualTo(v.userId());
     }
 
+    private Instant answeredAt(UUID c) {
+        return jdbc.queryForObject("select answered_at from clarifications where id = ?", java.sql.Timestamp.class, c)
+                .toInstant();
+    }
+
     private String email(TestVendor v) {
         return jdbc.queryForObject("select email from users where id = ?", String.class, v.userId());
+    }
+
+    // ---- guard hardening
+
+    @Test
+    void failedAskDoesNotConsumeRateGuard() throws Exception {
+        UUID rfi = publishedRfi();
+        TestVendor v = qualified();
+        clock.fixed = Instant.now();
+        failing.armed = true;
+        for (int i = 0; i < 6; i++) {
+            try {
+                ask(rfi, v.caller(), "doomed " + i);
+            } catch (Exception expected) {
+                // the forced failure surfaces as a server error; the transaction rolled back
+            }
+        }
+        failing.armed = false;
+        assertThat(jdbc.queryForObject("select count(*) from clarifications where asked_by_vendor_id = ?",
+                Integer.class, v.vendorId())).isZero();
+        assertThat(service.isTracked(v.vendorId())).isFalse();
+        for (int i = 0; i < 5; i++) {
+            ask(rfi, v.caller(), "ok " + i).andExpect(status().isCreated());
+        }
+        ask(rfi, v.caller(), "one too many").andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void rateGuardEvictsIdleVendors() throws Exception {
+        UUID rfi = publishedRfi();
+        TestVendor idle = qualified();
+        TestVendor busy = qualified();
+        Instant t = Instant.now();
+        clock.fixed = t;
+        ask(rfi, idle.caller(), "once").andExpect(status().isCreated());
+        assertThat(service.isTracked(idle.vendorId())).isTrue();
+        clock.fixed = t.plusSeconds(61);
+        ask(rfi, busy.caller(), "sweeps the idle entry").andExpect(status().isCreated());
+        assertThat(service.isTracked(idle.vendorId())).isFalse();
+        assertThat(service.isTracked(busy.vendorId())).isTrue();
+        // a vendor's own entry also disappears once its window has emptied and it asks again later is re-created
+        clock.fixed = t.plusSeconds(200);
+        ask(rfi, idle.caller(), "again").andExpect(status().isCreated());
+        assertThat(service.isTracked(idle.vendorId())).isTrue();
+    }
+
+    @Test
+    void concurrentAsksAtNineteen_exactlyOneMoreSucceeds() throws Exception {
+        UUID rfi = publishedRfi();
+        TestVendor v = qualified();
+        for (int i = 0; i < 19; i++) {
+            jdbc.update("insert into clarifications (id, rfi_id, asked_by_vendor_id, question_text, status, asked_at) "
+                    + "values (?,?,?,?, 'OPEN', now())", UUID.randomUUID(), rfi, v.vendorId(), "seed " + i);
+        }
+        int threads = 8;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch go = new CountDownLatch(1);
+        List<Future<Integer>> results = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            int n = i;
+            results.add(pool.submit(() -> {
+                go.await();
+                return ask(rfi, v.caller(), "race " + n).andReturn().getResponse().getStatus();
+            }));
+        }
+        go.countDown();
+        List<Integer> codes = new ArrayList<>();
+        for (Future<Integer> f : results) {
+            codes.add(f.get(60, TimeUnit.SECONDS));
+        }
+        pool.shutdown();
+        assertThat(codes.stream().filter(c -> c == 201).count()).isEqualTo(1);
+        assertThat(codes.stream().filter(c -> c == 409).count()).isEqualTo(threads - 1);
+        assertThat(jdbc.queryForObject("select count(*) from clarifications where asked_by_vendor_id = ?",
+                Integer.class, v.vendorId())).isEqualTo(20);
+    }
+
+    // ---- notification failure isolation
+
+    private ListAppender<ILoggingEvent> captureNotificationLog() {
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(NotificationService.class);
+        logger.addAppender(appender);
+        logger.setAdditive(false); // the expected failures are asserted here, not printed
+        return appender;
+    }
+
+    private void releaseLog(ListAppender<ILoggingEvent> appender) {
+        ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(NotificationService.class);
+        logger.detachAppender(appender);
+        logger.setAdditive(true);
+    }
+
+    @Test
+    void smtpDown_askAndAnswerStillCommit_logsCarryNoAddresses() throws Exception {
+        ListAppender<ILoggingEvent> log = captureNotificationLog();
+        try {
+            UUID rfi = publishedRfi();
+            TestVendor v = qualified();
+            mail.setDown(true);
+            UUID c = asked(rfi, v, "Will mail fail?");
+            answer(c, sme(), "Public", "Answer").andExpect(status().isOk());
+            assertThat(jdbc.queryForObject("select status from clarifications where id = ?", String.class, c))
+                    .isEqualTo("ANSWERED");
+            assertThat(log.list).isNotEmpty();
+            for (ILoggingEvent e : log.list) {
+                assertThat(e.getFormattedMessage()).doesNotContain("@");
+                assertThat(e.getThrowableProxy()).isNull();
+            }
+        } finally {
+            releaseLog(log);
+        }
+    }
+
+    @Test
+    void oneFailingRecipient_doesNotStopTheOthers() throws Exception {
+        ListAppender<ILoggingEvent> log = captureNotificationLog();
+        try {
+            UUID rfi = publishedRfi();
+            TestVendor bad = qualified();
+            TestVendor good = qualified();
+            UUID c = asked(rfi, good, "Q for isolation");
+            mail.reset();
+            mail.failFor(email(bad));
+            answer(c, sme(), "Public", "Answer").andExpect(status().isOk());
+            assertThat(mail.sentTo(email(bad))).isEmpty();
+            assertThat(mail.sentTo(email(good))).hasSize(1);
+            assertThat(log.list).allSatisfy(e -> assertThat(e.getFormattedMessage()).doesNotContain("@"));
+        } finally {
+            releaseLog(log);
+        }
     }
 }

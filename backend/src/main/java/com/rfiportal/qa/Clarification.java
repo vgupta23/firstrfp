@@ -42,6 +42,10 @@ public class Clarification {
     @Column(name = "answered_at")
     private Instant answeredAt;
 
+    /** Set by edits of an already published answer; answeredAt stays the time of the (re)publication. */
+    @Column(name = "last_edited_at")
+    private Instant lastEditedAt;
+
     @Column(name = "answered_by")
     private UUID answeredBy;
 
@@ -61,10 +65,16 @@ public class Clarification {
         this.askedAt = askedAt;
     }
 
-    void publish(String publicQuestionText, String answerText, Instant at, UUID by) {
+    /** first: first answer or republish after unpublish (answeredAt moves); otherwise an edit in place. */
+    void publish(String publicQuestionText, String answerText, Instant at, UUID by, boolean first) {
         this.publicQuestionText = publicQuestionText;
         this.answerText = answerText;
-        this.answeredAt = at;
+        if (first) {
+            this.answeredAt = at;
+            this.lastEditedAt = null;
+        } else {
+            this.lastEditedAt = at;
+        }
         this.answeredBy = by;
         this.unpublishedAt = null;
         this.unpublishedBy = null;
@@ -86,6 +96,7 @@ public class Clarification {
     public ClarificationStatus getStatus() { return status; }
     public Instant getAskedAt() { return askedAt; }
     public Instant getAnsweredAt() { return answeredAt; }
+    public Instant getLastEditedAt() { return lastEditedAt; }
     public UUID getAnsweredBy() { return answeredBy; }
     public Instant getUnpublishedAt() { return unpublishedAt; }
     public UUID getUnpublishedBy() { return unpublishedBy; }

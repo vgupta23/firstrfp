@@ -15,6 +15,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -71,7 +73,7 @@ public class ClarificationService {
     /** Everything staff may see, including the asker and the original text. */
     public record StaffClarification(UUID id, UUID rfiId, UUID askedByVendorId, String askedByVendorLegalName,
             String questionText, String publicQuestionText, String answerText, ClarificationStatus status,
-            Instant askedAt, Instant answeredAt, UUID answeredBy, Instant unpublishedAt, UUID unpublishedBy) {}
+            Instant askedAt, Instant answeredAt, Instant lastEditedAt, UUID answeredBy, Instant unpublishedAt, UUID unpublishedBy) {}
 
     public record PublishedItem(String publicQuestionText, String answerText, Instant answeredAt) {}
 
@@ -88,6 +90,7 @@ public class ClarificationService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final ConcurrentHashMap<UUID, Deque<Instant>> recentAsks = new ConcurrentHashMap<>();
+    private volatile Instant lastSweep;
 
     public ClarificationService(ClarificationRepository clarifications, RfiRepository rfis, VendorRepository vendors,
             AttachmentService visibility, AuditService audit, ApplicationEventPublisher events, Clock clock) {
@@ -119,6 +122,15 @@ public class ClarificationService {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "You are asking too quickly; please wait a minute and try again");
         }
+        // the slot is only kept if this transaction commits: a failed ask must not count against the guard
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status != STATUS_COMMITTED) {
+                    releaseRate(vendor.getId(), now);
+                }
+            }
+        });
         Clarification c = clarifications.saveAndFlush(new Clarification(rfiId, vendor.getId(), question.strip(), now));
         Map<String, Object> detail = new HashMap<>();
         detail.put("rfiId", rfiId.toString());
@@ -135,7 +147,7 @@ public class ClarificationService {
         ClarificationStatus from = apply(l.clarification(), Action.ANSWER);
         requirePublishedOrClosed(l.rfi());
         boolean first = from != ClarificationStatus.ANSWERED;
-        l.clarification().publish(publicQuestion.strip(), answerText.strip(), clock.instant(), me.userId());
+        l.clarification().publish(publicQuestion.strip(), answerText.strip(), clock.instant(), me.userId(), first);
         Map<String, Object> detail = baseDetail(l.clarification());
         detail.put("kind", first ? "first" : "edited");
         audit.record("CLARIFICATION", id, "CLARIFICATION_ANSWERED", me.userId(), detail);
@@ -201,21 +213,58 @@ public class ClarificationService {
                 .orElseThrow(ClarificationService::rfiNotFound);
     }
 
-    /** Sliding window of RATE_MAX asks per RATE_WINDOW per vendor (per JVM). Called under the RFI lock. */
+    /**
+     * Sliding window of RATE_MAX asks per RATE_WINDOW per vendor (per JVM). Every mutation of a vendor's window runs
+     * inside ConcurrentHashMap.compute, so it is atomic with the removal of an emptied entry; entries of idle vendors
+     * are swept at most once per window.
+     */
     private boolean acquireRate(UUID vendorId, Instant now) {
-        Deque<Instant> q = recentAsks.computeIfAbsent(vendorId, k -> new ArrayDeque<>());
-        synchronized (q) {
-            Instant cutoff = now.minus(RATE_WINDOW);
-            while (!q.isEmpty() && !q.peekFirst().isAfter(cutoff)) {
-                q.pollFirst();
+        sweepIfDue(now);
+        boolean[] granted = {false};
+        recentAsks.compute(vendorId, (k, q) -> {
+            Deque<Instant> window = q == null ? new ArrayDeque<>() : q;
+            prune(window, now);
+            if (window.size() < RATE_MAX) {
+                window.addLast(now);
+                granted[0] = true;
             }
-            if (q.size() >= RATE_MAX) {
-                return false;
-            }
-            q.addLast(now);
-            return true;
+            return window.isEmpty() ? null : window;
+        });
+        return granted[0];
+    }
+
+    private void releaseRate(UUID vendorId, Instant at) {
+        recentAsks.computeIfPresent(vendorId, (k, q) -> {
+            q.removeFirstOccurrence(at);
+            return q.isEmpty() ? null : q;
+        });
+    }
+
+    private static void prune(Deque<Instant> q, Instant now) {
+        Instant cutoff = now.minus(RATE_WINDOW);
+        while (!q.isEmpty() && !q.peekFirst().isAfter(cutoff)) {
+            q.pollFirst();
         }
     }
+
+    private void sweepIfDue(Instant now) {
+        Instant last = lastSweep;
+        if (last != null && !now.isBefore(last) && now.isBefore(last.plus(RATE_WINDOW))) {
+            return;
+        }
+        lastSweep = now;
+        for (UUID id : recentAsks.keySet()) {
+            recentAsks.computeIfPresent(id, (k, q) -> {
+                prune(q, now);
+                return q.isEmpty() ? null : q;
+            });
+        }
+    }
+
+    /** Vendors currently tracked by the rate guard (tests). */
+    int trackedVendors() { return recentAsks.size(); }
+
+    boolean isTracked(UUID vendorId) { return recentAsks.containsKey(vendorId); }
 
     private String nameOf(UUID vendorId) {
         return vendors.findById(vendorId).map(Vendor::getLegalName).orElse(null);
@@ -251,7 +300,7 @@ public class ClarificationService {
     private static StaffClarification staffView(Clarification c, String vendorName) {
         return new StaffClarification(c.getId(), c.getRfiId(), c.getAskedByVendorId(), vendorName,
                 c.getQuestionText(), c.getPublicQuestionText(), c.getAnswerText(), c.getStatus(), c.getAskedAt(),
-                c.getAnsweredAt(), c.getAnsweredBy(), c.getUnpublishedAt(), c.getUnpublishedBy());
+                c.getAnsweredAt(), c.getLastEditedAt(), c.getAnsweredBy(), c.getUnpublishedAt(), c.getUnpublishedBy());
     }
 
     private static Map<String, Object> baseDetail(Clarification c) {

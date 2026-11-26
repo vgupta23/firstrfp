@@ -10,6 +10,7 @@ CREATE TABLE clarifications (
     status               varchar(16) NOT NULL CHECK (status IN ('OPEN','ANSWERED','UNPUBLISHED')),
     asked_at             timestamptz NOT NULL,
     answered_at          timestamptz,
+    last_edited_at       timestamptz,
     answered_by          uuid REFERENCES users (id),
     unpublished_at       timestamptz,
     unpublished_by       uuid REFERENCES users (id)
