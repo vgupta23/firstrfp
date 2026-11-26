@@ -35,5 +35,7 @@ export const deleteRfiAttachment = (rfiId: string, attachmentId: string) =>
   api<void>(`/api/rfis/${seg(rfiId)}/attachments/${seg(attachmentId)}`, { method: 'DELETE' });
 export const uploadResponseFile = (rfiId: string, file: File) =>
   api<UploadedFile>(`/api/vendor/rfis/${seg(rfiId)}/response/attachments`, { method: 'POST', body: form(file) });
+export const deleteResponseFile = (rfiId: string, fileId: string) =>
+  api<void>(`/api/vendor/rfis/${seg(rfiId)}/response/attachments/${seg(fileId)}`, { method: 'DELETE' });
 /** Authenticated download; the token travels in the header, never in a URL. */
 export const downloadAttachment = (attachmentId: string) => apiBlob(`/api/attachments/${seg(attachmentId)}`);

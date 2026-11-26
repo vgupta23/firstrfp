@@ -40,6 +40,12 @@ describe('SurveyJS file answers', () => {
     expect(q.maxSize).toBe(25 * 1024 * 1024);
   });
 
+  it('keeps a stricter maxSize from the survey', () => {
+    const model = createSafeModel({ elements: [{ type: 'file', name: 'proof', maxSize: 1000 }] });
+    installFileHandlers(model, { rfiId: 'r1' });
+    expect((model.getQuestionByName('proof') as QuestionFileModel).maxSize).toBe(1000);
+  });
+
   it('uploads each file via the callback and answers attachment:<id>', async () => {
     const upload = vi.fn().mockResolvedValue({ fileId: FILE_ID, name: 'a.pdf', size: 3, contentType: 'application/pdf' });
     const { model, q } = setup({ upload });
@@ -48,8 +54,8 @@ describe('SurveyJS file answers', () => {
       model.uploadFiles(q, 'proof', [file], (status: string, data: unknown) => resolve([status, data])),
     );
     expect(upload).toHaveBeenCalledWith(file);
-    expect(result[0]).toBe('success');
-    expect(result[1]).toEqual([{ file, content: `attachment:${FILE_ID}` }]);
+    expect(result[0]).toEqual([{ file, content: `attachment:${FILE_ID}` }]);
+    expect(result[1]).toBeUndefined();
   });
 
   it('stores {name, type, content: attachment:<id>} in the survey data', async () => {
@@ -70,7 +76,7 @@ describe('SurveyJS file answers', () => {
     const result = await new Promise<[string, unknown]>((resolve) =>
       model.uploadFiles(q, 'proof', [new File(['x'], 'a.pdf')], (status: string, data: unknown) => resolve([status, data])),
     );
-    expect(result).toEqual(['error', 'File scanning is temporarily unavailable, please try again later']);
+    expect(result).toEqual([[], ['File scanning is temporarily unavailable, please try again later']]);
   });
 
   it('default upload posts multipart to the response-attachment endpoint', async () => {
@@ -130,7 +136,69 @@ describe('SurveyJS file answers', () => {
     const second = await get();
     expect(second).toBe(first);
     expect(download).toHaveBeenCalledTimes(1);
-    cleanup();
+    cleanup.dispose();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith(first);
+  });
+
+  it('dispose removes the handlers: install, dispose, install again uploads each file exactly once', async () => {
+    const upload = vi.fn().mockResolvedValue({ fileId: FILE_ID, name: 'a.pdf', size: 3, contentType: 'application/pdf' });
+    const download = vi.fn().mockResolvedValue(new Blob(['x']));
+    const model = createSafeModel(survey);
+    const first = installFileHandlers(model, { upload, download });
+    first.dispose();
+    installFileHandlers(model, { upload, download });
+    const q = model.getQuestionByName('proof') as QuestionFileModel;
+    const file = new File(['abc'], 'a.pdf', { type: 'application/pdf' });
+    await new Promise((resolve) => model.uploadFiles(q, 'proof', [file], (...a: unknown[]) => resolve(a)));
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(model.onUploadFiles.length).toBe(1);
+    expect(model.onDownloadFile.length).toBe(1);
+    expect(model.onClearFiles.length).toBe(0);
+  });
+
+  describe('removing files', () => {
+    const OTHER = '6f1c2d3e-0000-4000-8000-000000000002';
+    const value = [
+      { name: 'a.pdf', type: 'application/pdf', content: `attachment:${FILE_ID}` },
+      { name: 'b.pdf', type: 'application/pdf', content: `attachment:${OTHER}` },
+    ];
+    const clear = (model: ReturnType<typeof createSafeModel>, q: QuestionFileModel, fileName: string | null) =>
+      new Promise<string>((resolve) => model.clearFiles(q, 'proof', value, fileName as string, (s: string) => resolve(s)));
+
+    it('deletes a file that was never saved right away', async () => {
+      const remove = vi.fn().mockResolvedValue(undefined);
+      const { model, q } = setup({ rfiId: 'r1', remove });
+      expect(await clear(model, q, 'a.pdf')).toBe('success');
+      expect(remove).toHaveBeenCalledTimes(1);
+      expect(remove).toHaveBeenCalledWith(FILE_ID);
+    });
+
+    it('clearing all files deletes every unsaved one', async () => {
+      const remove = vi.fn().mockResolvedValue(undefined);
+      const { model, q } = setup({ rfiId: 'r1', remove });
+      await clear(model, q, null);
+      expect(remove.mock.calls.map((c) => c[0]).sort()).toEqual([FILE_ID, OTHER]);
+    });
+
+    it('a saved file is only deleted after the next save no longer refers to it', async () => {
+      const remove = vi.fn().mockResolvedValue(undefined);
+      const saved = JSON.stringify({ proof: [value[0]] });
+      const { model, q, cleanup } = setup({ rfiId: 'r1', remove, savedAnswersJson: saved });
+      await clear(model, q, 'a.pdf');
+      expect(remove).not.toHaveBeenCalled(); // still part of the saved response
+      cleanup.afterSave(saved); // a save that still refers to it
+      expect(remove).not.toHaveBeenCalled();
+      cleanup.afterSave(JSON.stringify({ proof: [] }));
+      await vi.waitFor(() => expect(remove).toHaveBeenCalledWith(FILE_ID));
+      expect(remove).toHaveBeenCalledTimes(1);
+      cleanup.afterSave(JSON.stringify({ proof: [] }));
+      expect(remove).toHaveBeenCalledTimes(1);
+    });
+
+    it('a failed delete never breaks the survey', async () => {
+      const remove = vi.fn().mockRejectedValue(new Error('409'));
+      const { model, q } = setup({ rfiId: 'r1', remove });
+      expect(await clear(model, q, 'a.pdf')).toBe('success');
+    });
   });
 });

@@ -19,7 +19,7 @@ export default function ResponseViewer({ surveyJson, answersJson }: Props) {
     return m;
   }, [surveyJson, answersJson]);
   // Uploaded files are shown through authenticated downloads (blob URLs), never via stored URLs.
-  useEffect(() => installFileHandlers(model, {}), [model]);
+  useEffect(() => installFileHandlers(model, {}).dispose, [model]);
   return (
     <div className="response-viewer">
       <Survey model={model} />

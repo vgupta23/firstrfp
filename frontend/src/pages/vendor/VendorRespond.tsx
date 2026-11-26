@@ -88,6 +88,7 @@ export function VendorRespond() {
           rfiId: id,
           surveyJson: r.surveyJson,
           answersJson: existing.data?.answersJson ?? '{}',
+          savedAnswersJson: existing.data?.answersJson,
           readOnly,
           onChange: (a: Record<string, unknown>) => {
             answers.current = a;

@@ -3,7 +3,7 @@ import { Survey } from 'survey-react-ui';
 import 'survey-core/survey-core.css';
 import { createSafeModel } from '../survey/safeSurvey';
 import { parseObject } from './surveyJson';
-import { installFileHandlers } from './SurveyFileUpload';
+import { installFileHandlers, type FileHandlers } from './SurveyFileUpload';
 
 interface Props {
   /** The RFI being answered; file answers are uploaded to its response-attachment endpoint. */
@@ -11,6 +11,8 @@ interface Props {
   surveyJson: string;
   /** Existing answers (JSON object text) to pre-fill. */
   answersJson: string;
+  /** The vendor's last saved answers (changes after every successful save). */
+  savedAnswersJson?: string;
   readOnly: boolean;
   onChange(answers: Record<string, unknown>): void;
 }
@@ -19,9 +21,10 @@ interface Props {
  * Vendor-facing form. Always built through createSafeModel. The app owns the Save button and all
  * completion messaging: the survey shows every question on one page with no navigation or completed page.
  */
-export default function SurveyRespond({ rfiId, surveyJson, answersJson, readOnly, onChange }: Props) {
+export default function SurveyRespond({ rfiId, surveyJson, answersJson, savedAnswersJson, readOnly, onChange }: Props) {
   // Answers seed the model once; later prop changes (e.g. the cache updated after a save) must not reset edits.
   const initialAnswers = useRef(answersJson);
+  const savedRef = useRef(savedAnswersJson);
   const model = useMemo(() => {
     const m = createSafeModel(parseObject(surveyJson), { mode: readOnly ? 'display' : 'edit' });
     m.showNavigationButtons = 'none';
@@ -34,7 +37,21 @@ export default function SurveyRespond({ rfiId, surveyJson, answersJson, readOnly
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [surveyJson]);
 
-  useEffect(() => installFileHandlers(model, { rfiId }), [model, rfiId]);
+  const handlers = useRef<FileHandlers | null>(null);
+  useEffect(() => {
+    const h = installFileHandlers(model, { rfiId, savedAnswersJson: savedRef.current });
+    handlers.current = h;
+    return () => {
+      h.dispose();
+      handlers.current = null;
+    };
+  }, [model, rfiId]);
+
+  // After each successful save, files the vendor removed that the saved answers no longer refer to are deleted.
+  useEffect(() => {
+    savedRef.current = savedAnswersJson;
+    if (savedAnswersJson !== undefined) handlers.current?.afterSave(savedAnswersJson);
+  }, [savedAnswersJson]);
 
   useEffect(() => {
     model.mode = readOnly ? 'display' : 'edit';

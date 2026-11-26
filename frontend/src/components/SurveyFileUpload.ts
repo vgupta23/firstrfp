@@ -1,9 +1,10 @@
 import type { Model, QuestionFileModel } from 'survey-core';
-import { downloadAttachment, uploadResponseFile, type UploadedFile } from '../api/attachments';
+import { deleteResponseFile, downloadAttachment, uploadResponseFile, type UploadedFile } from '../api/attachments';
 import { errorText } from './ErrorAlert';
 
 /** File answers are stored as `{name, type, content: "attachment:<fileId>"}`: never file bytes, never a token. */
 const REF = /^attachment:([0-9a-fA-F-]{36})$/;
+const REF_ANYWHERE = /attachment:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/g;
 export const MAX_RESPONSE_FILE_BYTES = 25 * 1024 * 1024;
 
 export interface FileHandlerOptions {
@@ -11,45 +12,75 @@ export interface FileHandlerOptions {
   upload?: (file: File) => Promise<UploadedFile>;
   /** Fetches an attachment through the authenticated client (default: apiBlob). */
   download?: (fileId: string) => Promise<Blob>;
+  /** Deletes an uploaded file that no saved response refers to (default: the vendor delete endpoint). */
+  remove?: (fileId: string) => Promise<void>;
   rfiId?: string;
+  /** The vendor's saved answers (JSON text); files they refer to are only deleted after the next save. */
+  savedAnswersJson?: string;
+}
+
+export interface FileHandlers {
+  /** Removes every handler this install added and revokes the blob URLs. Safe to call once per install. */
+  dispose(): void;
+  /** Call after each successful save: deletes files the vendor removed that the saved answers no longer refer to. */
+  afterSave(savedAnswersJson: string): void;
+}
+
+function referencedIds(json: string): Set<string> {
+  return new Set([...json.matchAll(REF_ANYWHERE)].map((m) => m[1].toLowerCase()));
 }
 
 /**
  * Wires a model built with createSafeModel to the attachment API:
  * - onUploadFiles POSTs each file and answers `attachment:<id>` (the bytes are never kept in the survey data);
- * - onDownloadFile fetches the file with the bearer token and hands SurveyJS a blob URL.
+ * - onDownloadFile fetches the file with the bearer token and hands SurveyJS a blob URL;
+ * - onClearFiles (the file question's remove action) deletes files that were never saved right away, and files the
+ *   saved response still refers to after the next successful save (afterSave).
  * File questions are forced to storeDataAsText=false so SurveyJS cannot embed base64 data into the answers.
- * Returns a cleanup that revokes the blob URLs.
+ * dispose() removes exactly the handlers added here, so installing again on the same model (React StrictMode,
+ * a changed rfiId) never makes a file upload twice.
  */
-export function installFileHandlers(model: Model, opts: FileHandlerOptions): () => void {
+export function installFileHandlers(model: Model, opts: FileHandlerOptions): FileHandlers {
+  const withRfi = opts.rfiId !== undefined;
   const upload = opts.upload ?? ((f: File) => uploadResponseFile(opts.rfiId ?? '', f));
   const download = opts.download ?? downloadAttachment;
+  const remove = opts.remove ?? ((id: string) => deleteResponseFile(opts.rfiId ?? '', id));
   const urls = new Map<string, string>();
+  let savedIds = referencedIds(opts.savedAnswersJson ?? '');
+  const pendingDrop = new Set<string>();
 
   for (const q of model.getAllQuestions(false, false, true)) {
     if (q.getType() === 'file') {
       const f = q as QuestionFileModel;
       f.storeDataAsText = false;
-      f.maxSize = MAX_RESPONSE_FILE_BYTES;
+      f.maxSize = f.maxSize > 0 ? Math.min(f.maxSize, MAX_RESPONSE_FILE_BYTES) : MAX_RESPONSE_FILE_BYTES;
     }
   }
 
-  model.onUploadFiles.add((_sender, options) => {
+  const currentIds = () => referencedIds(JSON.stringify(model.data));
+  const dropQuietly = (id: string) => {
+    // a failure (already gone, still referenced) leaves at worst an unreferenced file on the server
+    void Promise.resolve()
+      .then(() => remove(id))
+      .catch(() => undefined);
+  };
+
+  const onUpload: Parameters<typeof model.onUploadFiles.add>[0] = (_sender, options) => {
     void (async () => {
+      const done: { file: File; content: string }[] = [];
       try {
-        const done: { file: File; content: string }[] = [];
         for (const file of options.files) {
           const up = await upload(file);
           done.push({ file, content: `attachment:${up.fileId}` });
         }
-        options.callback('success', done);
+        options.callback(done);
       } catch (e) {
-        options.callback('error', errorText(e));
+        options.callback(done, [errorText(e)]);
       }
     })();
-  });
+  };
 
-  model.onDownloadFile.add((_sender, options) => {
+  const onDownload: Parameters<typeof model.onDownloadFile.add>[0] = (_sender, options) => {
     const content = typeof options.content === 'string' ? options.content : '';
     const m = REF.exec(content);
     if (!m) {
@@ -71,10 +102,43 @@ export function installFileHandlers(model: Model, opts: FileHandlerOptions): () 
         options.callback('error');
       }
     })();
-  });
+  };
 
-  return () => {
-    urls.forEach((u) => URL.revokeObjectURL(u));
-    urls.clear();
+  const onClear: Parameters<typeof model.onClearFiles.add>[0] = (_sender, options) => {
+    const value: { name?: string; content?: unknown }[] = Array.isArray(options.value) ? options.value : [];
+    const removed =
+      options.fileName == null ? value : value.filter((f) => f.name === options.fileName).slice(0, 1);
+    for (const f of removed) {
+      const m = typeof f.content === 'string' ? REF.exec(f.content) : null;
+      if (!m) continue;
+      const id = m[1].toLowerCase();
+      if (savedIds.has(id)) pendingDrop.add(id);
+      else dropQuietly(id);
+    }
+    options.callback('success', options.value);
+  };
+
+  model.onDownloadFile.add(onDownload);
+  if (opts.upload || withRfi) model.onUploadFiles.add(onUpload);
+  if (opts.remove || withRfi) model.onClearFiles.add(onClear);
+
+  return {
+    dispose() {
+      model.onUploadFiles.remove(onUpload);
+      model.onDownloadFile.remove(onDownload);
+      model.onClearFiles.remove(onClear);
+      urls.forEach((u) => URL.revokeObjectURL(u));
+      urls.clear();
+    },
+    afterSave(savedAnswersJson: string) {
+      savedIds = referencedIds(savedAnswersJson);
+      const live = currentIds();
+      for (const id of [...pendingDrop]) {
+        if (!savedIds.has(id) && !live.has(id)) {
+          pendingDrop.delete(id);
+          dropQuietly(id);
+        }
+      }
+    },
   };
 }
