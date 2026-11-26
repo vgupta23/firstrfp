@@ -1,0 +1,14 @@
+target/
+data/
+.git
+.gitignore
+.idea/
+.vscode/
+*.iml
+*.log
+.superpowers/
+.claude/
+docs/
+Dockerfile
+.dockerignore
+.env

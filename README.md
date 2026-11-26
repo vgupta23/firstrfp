@@ -12,6 +12,74 @@ need a one-time code, see "Security & operations". `--import-realm` only imports
 changing `keycloak/rfi-realm.json` recreate the container (`docker compose rm -sf keycloak && docker compose up -d keycloak`).
 Backend service-account client: `rfi-portal-backend` (dev secret `REDACTED-SECRET`).
 
+## Deploy to Docker Desktop
+
+Runs the whole stack (Postgres, Keycloak, Mailpit, ClamAV, backend, frontend) in containers. **This is a DEV-grade
+deployment, not production-ready** (see the end of this section).
+
+Prerequisites: Docker Desktop (Compose v2) with about 6 GB of memory available (ClamAV alone is limited to 3 GB), and
+`openssl` on the host for the script below. Free host ports: 5173, 8180, 8025, 1025, 5432, 3310.
+
+    scripts/gen-env.sh                                   # writes .env (gitignored): random RFI_CRYPTO_KEY and Postgres password
+    docker compose -p rfi-portal --profile app up --build -d
+
+`docker compose up -d` without `--profile app` still starts only the infrastructure for local development.
+
+| What | URL / port |
+| --- | --- |
+| The app (SPA + `/api/` proxied to the backend, same origin) | http://localhost:5173 |
+| Keycloak (admin console `REDACTED` / `REDACTED`; realm `rfi`) | http://localhost:8180 |
+| Mailpit web UI / SMTP | http://localhost:8025 / 1025 |
+| Postgres (127.0.0.1 only) | 5432 |
+| ClamAV (127.0.0.1 only) | 3310 |
+| Backend API | not published; reachable only through http://localhost:5173/api/ |
+
+Seeded users (password `REDACTED`): `vendor`, `sme`, `legal`, `admin`. `sme`, `legal` and `admin` also need a TOTP code
+(**dev-only** public secret, base32 `REDACTED-SECRET`): add it to an authenticator app, or run
+`oathtool --totp -b REDACTED-SECRET`.
+
+Registering a new vendor: use "Register" on the login page; the "set your password" email arrives in Mailpit
+(http://localhost:8025), and its link points at Keycloak on http://localhost:8180.
+
+How tokens work across the container network: the browser sees Keycloak at `http://localhost:8180` (`KC_HOSTNAME_URL`,
+so the token `iss` is `http://localhost:8180/realms/rfi`), while the backend fetches signing keys from
+`http://keycloak:8080` (`KEYCLOAK_JWK_SET_URI`) and still requires `iss` to equal `KEYCLOAK_ISSUER_URI`. The backend's
+Keycloak admin client uses the internal URL (`KEYCLOAK_ADMIN_BASE_URL`).
+
+**ClamAV first boot:** the signature database is downloaded on the first start, which takes several minutes (the
+healthcheck allows 6 minutes). The backend waits for ClamAV to be healthy, so the first `up` can take that long to
+finish; watch with `docker compose -p rfi-portal --profile app ps`. Later starts are fast (`clamdb` volume).
+
+**SurveyJS runs in trial mode** (the Survey Creator shows a trial banner) because `VITE_SURVEYJS_LICENSE_KEY` is empty.
+The key is baked into the frontend at build time; to use a permanent key:
+
+    VITE_SURVEYJS_LICENSE_KEY=<your key> docker compose -p rfi-portal --profile app build frontend
+    docker compose -p rfi-portal --profile app up -d frontend
+
+(or put it in `.env`). The Content-Security-Policy in `frontend/nginx.conf` / `frontend/security-headers.inc` allows only
+`'self'` scripts; the one relaxation is `style-src 'unsafe-inline'` (React and SurveyJS inline styles).
+
+Stop and clean up:
+
+    docker compose -p rfi-portal --profile app down        # keeps data (Postgres, uploads, ClamAV database)
+    docker compose -p rfi-portal --profile app down -v     # also deletes all volumes (data loss)
+
+Troubleshooting:
+- `backend` stays "starting"/not created: ClamAV or Keycloak is not healthy yet; `docker compose -p rfi-portal logs clamav keycloak`.
+- Backend exits with a missing crypto key or Keycloak secret: run `scripts/gen-env.sh` (it keeps an existing `.env`).
+- Postgres auth fails after regenerating `.env`: the database volume keeps the old password; use `down -v` or restore the old `.env`.
+- Login redirects fail: open the app as `http://localhost:5173` (the realm only allows that origin), not `127.0.0.1`.
+- Changed `keycloak/rfi-realm.json`: `docker compose -p rfi-portal rm -sf keycloak`, then `up -d keycloak` (the import only runs for a missing realm; `down -v` for a clean slate).
+- 401 from `/api/` with a valid login: check `docker compose -p rfi-portal logs backend` and that `KEYCLOAK_ISSUER_URI` matches the token `iss` exactly.
+- Uploads return 503: ClamAV is not ready yet.
+
+Not production-ready: seeded users with a known password, plain http, a public dev TOTP secret, the fixed
+`REDACTED-SECRET`, `start-dev` Keycloak with an embedded realm of seeds, and the application connecting to Postgres as
+the database owner. A production deployment needs TLS everywhere, secrets from an external secret store, a proper
+Keycloak hostname configuration (`start`, not `start-dev`) and a realm without seeded users or secrets, a non-owner
+database role for the application (migrations under a separate role), a real SMTP provider instead of Mailpit, and
+regenerated SPA redirect URIs/CSP hosts for the real domain.
+
 ## Virus scanning (ClamAV)
 
 Every upload (vendor documents, RFI attachments, response attachments) is scanned with ClamAV (clamd `INSTREAM`) before

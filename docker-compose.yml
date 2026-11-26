@@ -1,12 +1,14 @@
+name: rfi-portal
+
 services:
   postgres:
     image: postgres:16
     environment:
       POSTGRES_DB: rfi
       POSTGRES_USER: rfi
-      POSTGRES_PASSWORD: rfi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rfi}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -21,13 +23,26 @@ services:
     environment:
       KEYCLOAK_ADMIN: admin
       KEYCLOAK_ADMIN_PASSWORD: REDACTED-SECRET
-      KC_HTTP_PORT: 8180
+      # the container listens on 8080 (host port 8180). Browser-facing URL is http://localhost:8180; the backend
+      # container reaches Keycloak at http://keycloak:8080 (token iss stays http://localhost:8180/realms/rfi).
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME_URL: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HEALTH_ENABLED: "true"
     ports:
-      - "8180:8180"
+      - "8180:8080"
     volumes:
       - ./keycloak/rfi-realm.json:/opt/keycloak/data/import/rfi-realm.json:ro
     depends_on:
       - mailpit
+    healthcheck:
+      # the Keycloak image has no curl: plain HTTP over bash /dev/tcp against the health endpoint (KC_HEALTH_ENABLED)
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
 
   mailpit:
     image: axllent/mailpit:latest
@@ -58,6 +73,63 @@ services:
       retries: 10
       start_period: 6m
 
+  backend:
+    profiles: ["app"]
+    build:
+      context: ./backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      # first boot: freshclam downloads the signature database (up to ~6 minutes, see clamav start_period)
+      clamav:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/rfi
+      DB_USER: rfi
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-rfi}
+      # iss claim of tokens (what the browser sees) vs where the backend fetches the signing keys (docker network)
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/rfi
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/rfi/protocol/openid-connect/certs
+      KEYCLOAK_ADMIN_BASE_URL: http://keycloak:8080
+      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:-}
+      RFI_CRYPTO_KEY: ${RFI_CRYPTO_KEY:-}
+      RFI_PUBLIC_BASE_URL: http://localhost:5173
+      RFI_CORS_ALLOWED_ORIGINS: http://localhost:5173
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      RFI_CLAMAV_ENABLED: "true"
+      RFI_CLAMAV_HOST: clamav
+      RFI_CLAMAV_PORT: "3310"
+      RFI_STORAGE_DIR: /data/uploads
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+    volumes:
+      - uploads:/data/uploads
+    # not published: the API is reachable only through the frontend's nginx (/api/)
+
+  frontend:
+    profiles: ["app"]
+    build:
+      context: ./frontend
+      args:
+        VITE_KEYCLOAK_URL: http://localhost:8180
+        VITE_KEYCLOAK_REALM: rfi
+        VITE_KEYCLOAK_CLIENT_ID: rfi-portal-spa
+        VITE_API_URL: ""
+        # empty = SurveyJS trial mode
+        VITE_SURVEYJS_LICENSE_KEY: ${VITE_SURVEYJS_LICENSE_KEY:-}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "5173:8080"
+
 volumes:
+  uploads:
   pgdata:
   clamdb:

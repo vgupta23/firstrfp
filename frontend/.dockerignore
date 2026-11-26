@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.git
+.gitignore
+.idea/
+.vscode/
+*.log
+.superpowers/
+.claude/
+docs/
+.env
+.env.*
+!.env.example
+Dockerfile
+.dockerignore
