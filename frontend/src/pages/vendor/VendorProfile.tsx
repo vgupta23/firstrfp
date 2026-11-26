@@ -10,7 +10,7 @@ import {
 import { ApiError } from '../../api/client';
 import { ErrorAlert, errorText } from '../../components/ErrorAlert';
 import { formatLocal } from '../../components/formatDate';
-import { STATUS_LABELS, useVendorProfile } from './common';
+import { isActivelyQualified, STATUS_LABELS, useVendorProfile } from './common';
 import { ProfileFields } from './ProfileFields';
 import {
   formFromProfile,
@@ -138,9 +138,13 @@ function ProfileEdit({ p }: { p: Profile }) {
   );
 }
 
+const LOCKED_MESSAGE =
+  'Your qualification is active; upload new documents after it expires or when Legal asks you to.';
+
 function Documents({ p }: { p: Profile }) {
   const qc = useQueryClient();
-  const [type, setType] = useState<DocumentType>('NDA');
+  const locked = isActivelyQualified(p); // NDA / credit check are what Legal reviewed: no silent replacement
+  const [type, setType] = useState<DocumentType>(locked ? 'OTHER' : 'NDA');
   const [file, setFile] = useState<File | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -153,9 +157,13 @@ function Documents({ p }: { p: Profile }) {
       void qc.invalidateQueries({ queryKey: vendorKeys.profile });
     },
   });
-  const has = (t: DocumentType) => p.documents.some((d) => d.docType === t && d.current);
+  // after an expiry only documents uploaded AFTER it count (the same rule the server applies)
+  const since = p.status === 'EXPIRED' && p.expiredAt ? new Date(p.expiredAt).getTime() : null;
+  const has = (t: DocumentType) =>
+    p.documents.some((d) => d.docType === t && d.current && (since === null || new Date(d.uploadedAt).getTime() > since));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (locked && type !== 'OTHER') return setProblem(LOCKED_MESSAGE);
     const msg = file ? await checkFile(file) : 'Choose a file to upload.';
     setProblem(msg);
     if (!msg && file) upload.mutate({ t: type, f: file });
@@ -167,12 +175,13 @@ function Documents({ p }: { p: Profile }) {
         <li>NDA: {has('NDA') ? '✓ uploaded' : 'missing'}</li>
         <li>Credit check: {has('CREDIT_CHECK') ? '✓ uploaded' : 'missing'}</li>
       </ul>
+      {locked && <p className="banner">{LOCKED_MESSAGE}</p>}
       <form onSubmit={(e) => void submit(e)} noValidate>
         <div className="field">
           <label htmlFor="doc-type">Document type</label>
           <select id="doc-type" value={type} onChange={(e) => setType(e.target.value as DocumentType)}>
             {(Object.keys(DOC_LABELS) as DocumentType[]).map((t) => (
-              <option key={t} value={t}>
+              <option key={t} value={t} disabled={locked && t !== 'OTHER'}>
                 {DOC_LABELS[t]}
               </option>
             ))}

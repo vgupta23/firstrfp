@@ -181,7 +181,7 @@ describe('Dashboard', () => {
     ['REGISTERED', /complete your profile and upload your nda and credit-check documents/i],
     ['DOCS_SUBMITTED', /under review by legal/i],
     ['QUALIFIED', /you are qualified/i],
-    ['EXPIRED', /your qualification has expired — upload updated documents/i],
+    ['EXPIRED', /your qualification has expired — upload new nda and credit-check documents/i],
   ] as const)('banner for %s', async (status, text) => {
     renderAt('/vendor', status);
     expect(await screen.findByText(text)).toBeInTheDocument();
@@ -707,5 +707,58 @@ describe('Respond attachments', () => {
     const [, json] = vi.mocked(vendorApi.saveVendorResponse).mock.calls[0]!;
     expect(JSON.parse(json)).toEqual({ proof: [{ name: 'proof.pdf', type: 'application/pdf', content: `attachment:${FILE_ID}` }] });
     expect(json).not.toContain('data:');
+  });
+});
+
+describe('qualification expiry (vendor)', () => {
+  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+
+  it('QUALIFIED banner shows the valid-until date, without a warning when far away', async () => {
+    renderAt('/vendor', 'QUALIFIED', { qualifiedUntil: inDays(200) });
+    expect(await screen.findByText(/^you are qualified - valid until/i)).toBeInTheDocument();
+    expect(screen.queryByText(/expires in/i)).toBeNull();
+  });
+
+  it('QUALIFIED banner warns when the qualification ends within 30 days', async () => {
+    renderAt('/vendor', 'QUALIFIED', { qualifiedUntil: inDays(10) });
+    expect(await screen.findByText(/valid until/i)).toBeInTheDocument();
+    expect(screen.getByText(/your qualification expires in \d+ days?/i)).toBeInTheDocument();
+  });
+
+  it('a QUALIFIED vendor past qualifiedUntil is treated as not qualified (nav disabled)', async () => {
+    renderAt('/vendor', 'QUALIFIED', { qualifiedUntil: inDays(-1) });
+    await screen.findByRole('heading', { name: 'Dashboard' });
+    const disabled = within(nav()).getByText('Active RFIs');
+    expect(disabled.closest('a')).toBeNull();
+  });
+
+  it('QUALIFIED vendors cannot upload NDA or credit check, with an explanation; OTHER stays enabled', async () => {
+    renderAt('/vendor/profile', 'QUALIFIED', { qualifiedUntil: inDays(100) });
+    await screen.findByLabelText(/document type/i);
+    const docType = screen.getByLabelText(/document type/i);
+    expect(within(docType).getByRole('option', { name: /nda/i })).toBeDisabled();
+    expect(within(docType).getByRole('option', { name: /credit/i })).toBeDisabled();
+    expect(within(docType).getByRole('option', { name: 'Other' })).toBeEnabled();
+    expect(screen.getByLabelText(/document type/i)).toHaveValue('OTHER');
+    expect(
+      screen.getByText(/your qualification is active; upload new documents after it expires or when legal asks you to/i),
+    ).toBeInTheDocument();
+  });
+
+  it('EXPIRED vendors can upload NDA and credit check; documents from before the expiry show as missing', async () => {
+    renderAt('/vendor/profile', 'EXPIRED', {
+      expiredAt: '2026-03-01T00:00:00Z',
+      documents: [
+        { id: 'd1', docType: 'NDA', fileName: 'old-nda.pdf', contentType: 'application/pdf', sizeBytes: 10, uploadedAt: '2025-01-01T00:00:00Z', current: true },
+        { id: 'd2', docType: 'CREDIT_CHECK', fileName: 'new-credit.pdf', contentType: 'application/pdf', sizeBytes: 10, uploadedAt: '2026-04-01T00:00:00Z', current: true },
+      ],
+    });
+    await screen.findByLabelText(/document type/i);
+    const docType = screen.getByLabelText(/document type/i);
+    expect(within(docType).getByRole('option', { name: /nda/i })).toBeEnabled();
+    expect(within(docType).getByRole('option', { name: /credit/i })).toBeEnabled();
+    expect(screen.queryByText(/your qualification is active/i)).toBeNull();
+    expect(screen.getByText(/NDA: missing/)).toBeInTheDocument();
+    expect(screen.getByText(/credit check: ✓ uploaded/i)).toBeInTheDocument();
   });
 });

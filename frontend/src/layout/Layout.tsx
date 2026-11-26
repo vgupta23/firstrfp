@@ -1,6 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
-import { useVendorProfile } from '../pages/vendor/common';
+import { isActivelyQualified, useVendorProfile } from '../pages/vendor/common';
 import { ADMIN, LEGAL, SME, VENDOR } from '../auth/roles';
 
 export const VENDORS_STAFF = [LEGAL, ADMIN];
@@ -22,7 +22,7 @@ const NAV: NavItem[] = [
 /** Vendor nav: Active RFIs is always shown but is only a link once the vendor is QUALIFIED. */
 function VendorNavItems() {
   const profile = useVendorProfile();
-  const qualified = profile.data?.status === 'QUALIFIED';
+  const qualified = isActivelyQualified(profile.data);
   return (
     <>
       <li>

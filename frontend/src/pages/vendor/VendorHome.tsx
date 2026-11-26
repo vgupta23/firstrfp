@@ -6,7 +6,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { ResponseStatusChip } from '../../components/ResponseStatusChip';
 import { Countdown } from '../../components/Countdown';
 import { formatLocal } from '../../components/formatDate';
-import { useVendorProfile } from './common';
+import { isActivelyQualified, useVendorProfile } from './common';
 
 function Banner({ profile }: { profile: VendorProfile }) {
   const link = <Link to="/vendor/profile">Vetting &amp; Profile</Link>;
@@ -19,8 +19,22 @@ function Banner({ profile }: { profile: VendorProfile }) {
       );
     case 'DOCS_SUBMITTED':
       return <p className="banner">Under review by Legal. {link}</p>;
-    case 'QUALIFIED':
-      return <p className="banner banner-ok">You are qualified.</p>;
+    case 'QUALIFIED': {
+      const until = profile.qualifiedUntil ? new Date(profile.qualifiedUntil) : null;
+      if (!until) return <p className="banner banner-ok">You are qualified.</p>;
+      const days = Math.ceil((until.getTime() - Date.now()) / 86_400_000);
+      return (
+        <div className="banner banner-ok">
+          <p>You are qualified - valid until {formatLocal(profile.qualifiedUntil!)}.</p>
+          {days <= 30 && (
+            <p role="alert" className="banner-warn">
+              Your qualification expires in {Math.max(days, 0)} {days === 1 ? 'day' : 'days'}. Prepare updated NDA and
+              credit-check documents to upload after it expires.
+            </p>
+          )}
+        </div>
+      );
+    }
     case 'REJECTED':
       return (
         <div className="banner">
@@ -32,7 +46,7 @@ function Banner({ profile }: { profile: VendorProfile }) {
     case 'EXPIRED':
       return (
         <p className="banner">
-          Your qualification has expired — upload updated documents. {link}
+          Your qualification has expired — upload new NDA and credit-check documents. {link}
         </p>
       );
   }
@@ -41,7 +55,7 @@ function Banner({ profile }: { profile: VendorProfile }) {
 export function VendorHome() {
   const profile = useVendorProfile();
   const responses = useQuery({ queryKey: vendorKeys.responses, queryFn: listVendorResponses });
-  const qualified = profile.data?.status === 'QUALIFIED';
+  const qualified = isActivelyQualified(profile.data);
   const open = useQuery({ queryKey: vendorKeys.rfis, queryFn: listVendorRfis, enabled: qualified });
 
   return (
@@ -100,7 +114,7 @@ export function VendorHome() {
                 <td>
                   {(() => {
                     // Editing needs a QUALIFIED vendor and a still-open RFI; everything else is read-only history.
-                    const edit = r.rfiStatus === 'PUBLISHED' && profile.data?.status === 'QUALIFIED';
+                    const edit = r.rfiStatus === 'PUBLISHED' && qualified;
                     return (
                       <Link
                         to={`/vendor/${edit ? 'rfis' : 'responses'}/${encodeURIComponent(r.rfiId)}`}

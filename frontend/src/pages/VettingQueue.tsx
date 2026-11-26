@@ -10,15 +10,40 @@ import { ADMIN, LEGAL } from '../auth/roles';
 import { ErrorAlert } from '../components/ErrorAlert';
 import { formatLocal } from '../components/formatDate';
 
-const FILTERS: Array<{ value: VendorStatus | 'ALL'; label: string }> = [
+type Filter = VendorStatus | 'ALL' | 'EXPIRING';
+
+const FILTERS: Array<{ value: Filter; label: string }> = [
   { value: 'DOCS_SUBMITTED', label: 'Documents submitted' },
   { value: 'REGISTERED', label: 'Registered' },
   { value: 'QUALIFIED', label: 'Qualified' },
+  { value: 'EXPIRING', label: 'Expiring soon (30 days)' },
   { value: 'REJECTED', label: 'Rejected' },
   { value: 'EXPIRED', label: 'Expired' },
   { value: 'ALL', label: 'All' },
 ];
 const NOTE_MAX = 4000;
+const DAY_MS = 86_400_000;
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** Value format of an <input type=datetime-local> (local time, minutes). */
+function toLocalInput(d: Date): string {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+/** Default for "Qualified until": now + 12 months. */
+function defaultUntil(): string {
+  const d = new Date();
+  d.setMonth(d.getMonth() + 12);
+  return toLocalInput(d);
+}
+/** The ISO UTC instant to send, or an error message (must be in the future and at most 5 years ahead). */
+function parseUntil(value: string): { iso: string } | { error: string } {
+  const t = value ? new Date(value) : null;
+  if (!t || Number.isNaN(t.getTime()) || t.getTime() <= Date.now()) return { error: 'Qualified until must be in the future' };
+  const max = new Date();
+  max.setFullYear(max.getFullYear() + 5);
+  if (t.getTime() > max.getTime()) return { error: 'Qualified until can be at most 5 years ahead' };
+  return { iso: t.toISOString() };
+}
 
 function saveBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
@@ -32,6 +57,13 @@ function saveBlob(blob: Blob, fileName: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
+/** QUALIFIED with an end date inside the next 30 days (and not yet past). */
+function expiringSoon(v: VendorSummary): boolean {
+  if (v.status !== 'QUALIFIED' || !v.qualifiedUntil) return false;
+  const t = new Date(v.qualifiedUntil).getTime();
+  return t > Date.now() && t <= Date.now() + 30 * DAY_MS;
+}
+
 function Detail({ vendorId }: { vendorId: string }) {
   const { user } = useAuth();
   const roles = user?.roles ?? [];
@@ -40,6 +72,7 @@ function Detail({ vendorId }: { vendorId: string }) {
   const qc = useQueryClient();
   const [note, setNote] = useState('');
   const [noteError, setNoteError] = useState<string | null>(null);
+  const [until, setUntil] = useState(defaultUntil);
 
   const vendor = useQuery({ queryKey: staffKeys.vendor(vendorId), queryFn: () => getVendor(vendorId) });
   const done = (v: VendorProfile) => {
@@ -47,9 +80,9 @@ function Detail({ vendorId }: { vendorId: string }) {
     void qc.invalidateQueries({ queryKey: staffKeys.vendorsAll });
     setNote('');
   };
-  const qualify = useMutation({ mutationFn: (n: string) => qualifyVendor(vendorId, n), onSuccess: done });
+  const qualify = useMutation({ mutationFn: ({ n, u }: { n: string; u: string }) => qualifyVendor(vendorId, n, u), onSuccess: done });
   const reject = useMutation({ mutationFn: (n: string) => rejectVendor(vendorId, n), onSuccess: done });
-  const prevet = useMutation({ mutationFn: () => prevetVendor(vendorId), onSuccess: done });
+  const prevet = useMutation({ mutationFn: (u: string) => prevetVendor(vendorId, u), onSuccess: done });
   const download = useMutation({
     mutationFn: async (d: VendorDocument) => saveBlob(await downloadVendorDocument(vendorId, d.id), d.fileName),
   });
@@ -76,11 +109,15 @@ function Detail({ vendorId }: { vendorId: string }) {
   const onQualify = () => {
     clearErrors();
     if (note.trim().length > NOTE_MAX) return setNoteError(`The note must be at most ${NOTE_MAX} characters`);
-    qualify.mutate(note.trim());
+    const u = parseUntil(until);
+    if ('error' in u) return setNoteError(u.error);
+    qualify.mutate({ n: note.trim(), u: u.iso });
   };
   const onPrevet = () => {
     clearErrors();
-    if (window.confirm(`Mark ${v.legalName} as pre-vetted and qualified, without document review?`)) prevet.mutate();
+    const u = parseUntil(until);
+    if ('error' in u) return setNoteError(u.error);
+    if (window.confirm(`Mark ${v.legalName} as pre-vetted and qualified, without document review?`)) prevet.mutate(u.iso);
   };
   const actionError = qualify.error ?? reject.error ?? prevet.error;
 
@@ -90,6 +127,8 @@ function Detail({ vendorId }: { vendorId: string }) {
       <dl>
         <dt>Contact</dt><dd>{v.contactEmail}</dd>
         <dt>Entity type</dt><dd>{v.entityType}{v.dba ? `, DBA ${v.dba}` : ''}</dd>
+        {v.qualifiedUntil && <><dt>Qualified until</dt><dd>{formatLocal(v.qualifiedUntil)}</dd></>}
+        {v.expiredAt && <><dt>Expired</dt><dd>{formatLocal(v.expiredAt)}</dd></>}
         <dt>Tax ID</dt><dd>{v.taxIdLast4 ? `ending ${v.taxIdLast4}` : '—'}</dd>
         {addr && (<><dt>Registered address</dt><dd>{[addr.line1, addr.line2, addr.city, addr.state, addr.postalCode, addr.country].filter(Boolean).join(', ')}</dd></>)}
         <dt>Competent authority</dt>
@@ -121,6 +160,9 @@ function Detail({ vendorId }: { vendorId: string }) {
               <p className="muted">{note.length}/{NOTE_MAX}. Required to reject, optional to qualify.</p>
             </>
           )}
+          <label htmlFor="qualified-until">Qualified until (optional, local time)</label>
+          <input id="qualified-until" type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} />
+          <p className="muted">Defaults to 12 months from now; at most 5 years ahead. Used by Qualify and Pre-vet.</p>
           {noteError && <p role="alert" className="error">{noteError}</p>}
           {!noteError && <ErrorAlert error={actionError} />}
           <div className="row">
@@ -135,31 +177,36 @@ function Detail({ vendorId }: { vendorId: string }) {
 }
 
 export function VettingQueue() {
-  const [status, setStatus] = useState<VendorStatus | 'ALL'>('DOCS_SUBMITTED');
+  const [status, setStatus] = useState<Filter>('DOCS_SUBMITTED');
   const [selected, setSelected] = useState<string | null>(null);
-  const list = useQuery({ queryKey: staffKeys.vendors(status), queryFn: () => listVendors(status) });
+  const list = useQuery({ queryKey: staffKeys.vendors(status === 'EXPIRING' ? 'QUALIFIED' : status),
+    queryFn: () => listVendors(status === 'EXPIRING' ? 'QUALIFIED' : status),
+  });
+  const rows = status === 'EXPIRING' ? list.data?.filter(expiringSoon) : list.data;
 
   return (
     <section>
       <h1>Vendors</h1>
       <div className="row">
         <label htmlFor="vendor-status">Status</label>
-        <select id="vendor-status" value={status} onChange={(e) => setStatus(e.target.value as VendorStatus | 'ALL')}>
+        <select id="vendor-status" value={status} onChange={(e) => setStatus(e.target.value as Filter)}>
           {FILTERS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
         </select>
       </div>
       <ErrorAlert error={list.error} />
       {list.isPending && <p role="status">Loading…</p>}
-      {list.data && list.data.length === 0 && <p>No vendors in this status.</p>}
-      {list.data && list.data.length > 0 && (
+      {rows && rows.length === 0 && <p>No vendors in this status.</p>}
+      {rows && rows.length > 0 && (
         <table>
-          <thead><tr><th>Company</th><th>Contact</th><th>Status</th><th>Updated</th><th /></tr></thead>
+          <thead><tr><th>Company</th><th>Contact</th><th>Status</th><th>Qualified until</th><th>Expired</th><th>Updated</th><th /></tr></thead>
           <tbody>
-            {list.data.map((v: VendorSummary) => (
+            {rows.map((v: VendorSummary) => (
               <tr key={v.id}>
                 <td>{v.legalName}</td>
                 <td>{v.contactEmail}</td>
                 <td>{v.status}</td>
+                <td data-label="Qualified until">{v.qualifiedUntil ? formatLocal(v.qualifiedUntil) : '—'}</td>
+                <td data-label="Expired">{v.expiredAt ? formatLocal(v.expiredAt) : '—'}</td>
                 <td>{formatLocal(v.updatedAt)}</td>
                 <td><button type="button" aria-label={`Review ${v.legalName}`} onClick={() => setSelected(v.id)}>Review</button></td>
               </tr>

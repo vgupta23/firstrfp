@@ -58,6 +58,10 @@ export interface VendorProfile {
   status: VendorStatus;
   decisionNote: string | null;
   documents: VendorDocument[];
+  /** End of the current qualification (null: never expires, or not qualified). */
+  qualifiedUntil?: string | null;
+  /** When the qualification lapsed (EXPIRED vendors only). */
+  expiredAt?: string | null;
 }
 
 /** Body of POST /api/public/vendor-registration. */

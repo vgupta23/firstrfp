@@ -12,6 +12,8 @@ export interface VendorSummary {
   taxIdLast4: string | null;
   createdAt: string;
   updatedAt: string;
+  qualifiedUntil?: string | null;
+  expiredAt?: string | null;
 }
 
 export type BankItem = import('./rfis').BankQuestion;
@@ -56,9 +58,12 @@ const put = (body: unknown): RequestInit => ({ method: 'PUT', body: JSON.stringi
 export const listVendors = (status: VendorStatus | 'ALL') =>
   api<VendorSummary[]>(status === 'ALL' ? '/api/vendors' : `/api/vendors?status=${seg(status)}`);
 export const getVendor = (id: string) => api<VendorProfile>(`/api/vendors/${seg(id)}`);
-export const qualifyVendor = (id: string, note: string) => api<VendorProfile>(`/api/vendors/${seg(id)}/qualify`, post({ note: note || null }));
+/** qualifiedUntil is an ISO UTC instant; omitted means the server default (now + 12 months). */
+export const qualifyVendor = (id: string, note: string, qualifiedUntil?: string) =>
+  api<VendorProfile>(`/api/vendors/${seg(id)}/qualify`, post({ note: note || null, qualifiedUntil }));
 export const rejectVendor = (id: string, note: string) => api<VendorProfile>(`/api/vendors/${seg(id)}/reject`, post({ note }));
-export const prevetVendor = (id: string) => api<VendorProfile>(`/api/vendors/${seg(id)}/prevet`, post());
+export const prevetVendor = (id: string, qualifiedUntil?: string) =>
+  api<VendorProfile>(`/api/vendors/${seg(id)}/prevet`, post({ qualifiedUntil }));
 export const downloadVendorDocument = (vendorId: string, docId: string) =>
   apiBlob(`/api/vendors/${seg(vendorId)}/documents/${seg(docId)}`);
 
