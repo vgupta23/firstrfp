@@ -43,7 +43,10 @@
     "T27",
     "T28",
     "T16",
-    "T29"
+    "T29",
+    "T30",
+    "T31",
+    "T32"
   ],
   "tasks": {
     "T1": {
@@ -363,6 +366,40 @@
       "fix_rounds": 0,
       "tests": "e2e 16/16, backend 452, keycloak ITs 12/12, frontend 457",
       "notes": "Per-install generated secrets replace all committed defaults; git history rewritten afterwards (old values redacted, author email replaced by the GitHub noreply address)."
+    },
+    "T30": {
+      "name": "Beginner install playbook and third-party licensing notes (user request)",
+      "commits": [
+        "f03e50a",
+        "7f1759c"
+      ],
+      "fix_rounds": 0,
+      "tests": "docs verified against a fresh clone (compose config + image build), gitleaks clean",
+      "notes": "Playbook, troubleshooting, licensing table (SurveyJS Creator commercial, Mailpit MIT, ClamAV GPL-2.0, ...)."
+    },
+    "T31": {
+      "name": "Keycloak data in Postgres, public landing page and register link (user request)",
+      "commits": [
+        "ca8b196",
+        "5c46fd0",
+        "3816aef",
+        "aa4470c",
+        "20f8f5e"
+      ],
+      "fix_rounds": 1,
+      "tests": "e2e 21/21, vitest 511, backend ComposeConfigTest",
+      "notes": "Persistence proven by recreating Keycloak; review found the login loop guard swallowed deliberate sign-in clicks; fixed."
+    },
+    "T32": {
+      "name": "Warm orange accent for the light theme (user request)",
+      "commits": [
+        "7e80686",
+        "00d178d",
+        "3205243"
+      ],
+      "fix_rounds": 0,
+      "tests": "vitest 511, e2e 21/21, dark theme block byte-identical",
+      "notes": "Orange used sparingly (nav, tab, chips, secondary CTA, hero sun); dark unchanged."
     }
   }
 }
