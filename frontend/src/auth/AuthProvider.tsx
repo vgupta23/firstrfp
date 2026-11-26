@@ -25,14 +25,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const started = useRef(false);
   const isSilent = location.pathname === '/auth/silent';
 
-  const redirectToLogin = useCallback(() => {
-    const returnTo = window.location.pathname + window.location.search;
+  const redirectToLogin = useCallback((to?: string) => {
+    const returnTo = to ?? window.location.pathname + window.location.search;
     return mgr.signinRedirect({ state: { returnTo } });
   }, [mgr]);
 
   const blocked = useCallback(() => setError(BLOCKED_MESSAGE), []);
 
-  const login = useCallback(() => guardedLogin(redirectToLogin, blocked), [redirectToLogin, blocked]);
+  const login = useCallback(
+    (returnTo?: string) => guardedLogin(() => redirectToLogin(returnTo), blocked),
+    [redirectToLogin, blocked],
+  );
 
   const logout = useCallback(() => {
     void mgr.signoutRedirect();

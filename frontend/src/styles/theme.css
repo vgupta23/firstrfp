@@ -394,3 +394,31 @@ tbody:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"
 @media (prefers-reduced-motion: reduce) {
 *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- public landing page ---------- */
+.public-wide .public, .public-wide .public-top { max-width: 60rem; }
+.public-links { text-align: center; margin: var(--space-5) 0 0; }
+.landing-intro { text-align: center; padding: var(--space-4) 0 var(--space-5); }
+.landing-intro h1 { font-size: 2rem; margin-bottom: var(--space-3); }
+.landing-lead { max-width: 40rem; margin: 0 auto var(--space-5); color: var(--text-muted); font-size: 1.05rem; }
+.landing-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: center; }
+.btn {
+  display: inline-block; font: inherit; font-weight: 600; text-decoration: none; text-align: center; cursor: pointer;
+  padding: 0.65rem 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--primary-bg);
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+.btn-primary, .btn-primary:link, .btn-primary:visited { background: var(--primary-bg); color: var(--on-primary); }
+.btn-primary:hover:not(:disabled) { background: var(--primary-bg-hover); border-color: var(--primary-bg-hover); color: var(--on-primary); }
+.btn-secondary, .btn-secondary:link, .btn-secondary:visited { background: var(--surface); color: var(--link); }
+.btn-secondary:hover { background: var(--surface-2); color: var(--link); }
+.landing-how { border-top: 1px solid var(--border); padding-top: var(--space-5); }
+.landing-how h2 { text-align: center; margin: 0 0 var(--space-4); }
+.landing-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); }
+.landing-columns h3 { margin: 0 0 var(--space-2); font-size: 1.1rem; }
+.landing-columns ol { margin: 0; padding-left: 1.25rem; display: grid; gap: var(--space-2); color: var(--text); }
+@media (max-width: 640px) {
+  .landing-columns { grid-template-columns: 1fr; }
+  .landing-intro h1 { font-size: 1.6rem; }
+  .landing-actions .btn { width: 100%; }
+  .public-top { padding: var(--space-2) var(--space-3); }
+}

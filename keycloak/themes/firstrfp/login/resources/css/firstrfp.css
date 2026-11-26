@@ -327,3 +327,13 @@ input.pf-v5-c-form-control { padding: 0.5rem 0.75rem; width: 100%; }
 }
 #kc-username .kc-login-tooltip i { display: none; }
 #reset-login, #reset-login .kc-tooltip-text { color: var(--link); font-size: 0.9rem; }
+
+/* ---------- "New supplier? Register your company" (below the form; login.ftl override) ---------- */
+#kc-supplier-register {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  color: var(--text-muted);
+}
+#kc-supplier-register a { font-weight: 600; }

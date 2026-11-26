@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { RegistrationError, registerVendor } from '../api/vendor';
-import { Logo } from '../components/Logo';
-import { DuneHero } from '../components/DuneHero';
-import { ThemeToggle } from '../theme/ThemeToggle';
+import { AuthContext } from '../auth/AuthContext';
+import { PublicShell } from '../components/PublicShell';
 import { ProfileFields } from './vendor/ProfileFields';
 import { emptyForm, serverErrors, toRegistration, validateForm, type FormErrors } from './vendor/profileForm';
 
@@ -19,18 +18,18 @@ function failureMessage(e: unknown): string {
   return 'Something went wrong. Please try again.';
 }
 
-function PublicShell({ children }: { children: ReactNode }) {
+/** Links for people who landed here by mistake: sign in, or back to the landing page. */
+function RegisterFooter() {
+  const auth = useContext(AuthContext); // absent in isolated tests; the real app always has a provider
   return (
-    <div className="public-wrap">
-      <div className="public-top">
-        <Logo size={40} showWordmark />
-        <ThemeToggle />
-      </div>
-      <DuneHero large />
-      <main className="public">
-        <div className="public-card">{children}</div>
-      </main>
-    </div>
+    <p className="public-links muted">
+      Already registered?{' '}
+      <button type="button" className="link" onClick={() => auth?.login('/')}>
+        Sign in
+      </button>
+      {' · '}
+      <Link to="/">Back to the start page</Link>
+    </p>
   );
 }
 
@@ -82,7 +81,7 @@ export function Register() {
           {CONFIRMATION}
         </p>
         <p>
-          <Link to="/">Back to sign in</Link>
+          <Link to="/">Back to the start page</Link>
         </p>
       </PublicShell>
     );
@@ -113,6 +112,7 @@ export function Register() {
           Register
         </button>
       </form>
+      <RegisterFooter />
     </PublicShell>
   );
 }

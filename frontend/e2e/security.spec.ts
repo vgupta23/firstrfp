@@ -11,7 +11,7 @@ test.describe('I. security checks', () => {
   });
 
   test('Keycloak login page is themed and free of CSP violations', async ({ page, guard }) => {
-    await page.goto('/');
+    await page.goto('/rfis'); // a protected route sends the visitor to the login page
     await page.locator('#username').waitFor({ timeout: 30_000 });
     await expect(page).toHaveTitle(/FirstRFP/);
     expect(guard.fatal).toEqual([]);

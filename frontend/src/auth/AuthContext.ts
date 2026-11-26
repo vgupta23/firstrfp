@@ -11,7 +11,8 @@ export interface AuthState {
   loading: boolean;
   /** Set when the session could not be established (e.g. /api/me failed); prevents login loops. */
   error?: string | null;
-  login(): void;
+  /** Starts the OIDC login; the user comes back to `returnTo` (default: the current page). */
+  login(returnTo?: string): void;
   /** Clears the error state and reloads the session. */
   retry?(): void;
   logout(): void;

@@ -16,6 +16,7 @@ flowchart TB
   app --> theme
 
   subgraph pub["Public routes"]
+    home["/ Landing (visitors) or redirect by role"]
     reg["/register"]
     cb["/auth/callback, /auth/silent"]
   end

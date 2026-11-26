@@ -27,8 +27,8 @@ export function AppRoutes() {
         <Route path="/register" element={<Register />} />
         <Route path="/auth/callback" element={<p role="status">Signing in…</p>} />
         <Route path="/auth/silent" element={null} />
+        <Route path="/" element={<Home />} />
         <Route element={<Layout />}>
-          <Route path="/" element={<Home />} />
           <Route path="/rfis" element={guardedEl(STAFF, <RfiList />)} />
           <Route path="/rfis/:id" element={guardedEl(STAFF, <RfiBuilder />)} />
           <Route path="/rfis/:id/responses" element={guardedEl(STAFF, <RfiResponses />)} />

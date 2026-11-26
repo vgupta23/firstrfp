@@ -182,7 +182,9 @@ If it doesn't work:
 
 **Step 6. Open the app.**
 
-Open **http://localhost:5173** in your browser (use exactly `localhost`, not `127.0.0.1`: the login only allows that address). The portal immediately sends you to the FirstRFP sign-in page served by Keycloak (address `localhost:8180`) with username and password fields.  Vendors do not register there: they use the separate address http://localhost:5173/register (step 8).
+Open **http://localhost:5173** in your browser (use exactly `localhost`, not `127.0.0.1`: the login only allows that address). You see the FirstRFP start page with a short "how it works", a **Sign in** button and a **Register your company as a supplier** link. **Sign in** takes you to the FirstRFP sign-in page served by Keycloak (address `localhost:8180`) with username and password fields. Vendors register through the start page link (or the sign-in page's "New supplier? Register your company" link), see step 8.
+
+![Start page](docs/ui-preview/landing-light.png)
 
 If it doesn't work: a blank page or a login loop: see Troubleshooting. "This site can't be reached": the `frontend` service is not healthy yet, wait and check `ps`.
 
@@ -214,7 +216,7 @@ You will play every role. Use one normal browser window and one private/incognit
 
 *Part B: a vendor registers and uploads documents*
 
-5. In a private window go to http://localhost:5173/register (type the address; the sign-in page has no link to it). Fill the required fields (marked *): **Legal business name**, **Entity type**, **Tax ID (EIN/TIN)** (any made-up number for a test), the **Registered address** fields (line 1, city, state / region, postal code, country), at least one owner (**Owner 1 name**, **Owner 1 title**, **Owner 1 ownership %**, 100 is fine), the contact fields (**First name**, **Last name**, **Job title**, **Phone**) and **Email (your login)**, for example `vendor1@example.com`. Click **Register**. The page says "Check your email to verify your address and set your password."
+5. In a private window open http://localhost:5173 and click **Register your company as a supplier** (the sign-in page also has a "New supplier? Register your company" link below the form). Fill the required fields (marked *): **Legal business name**, **Entity type**, **Tax ID (EIN/TIN)** (any made-up number for a test), the **Registered address** fields (line 1, city, state / region, postal code, country), at least one owner (**Owner 1 name**, **Owner 1 title**, **Owner 1 ownership %**, 100 is fine), the contact fields (**First name**, **Last name**, **Job title**, **Phone**) and **Email (your login)**, for example `vendor1@example.com`. Click **Register**. The page says "Check your email to verify your address and set your password."
 6. In Mailpit open the message to `vendor1@example.com`, follow the link and set a password. Sign in at http://localhost:5173 (no authenticator is needed for vendors). The vendor **Dashboard** says "Complete your profile and upload your NDA and credit-check documents". The menu item **Active RFIs** is greyed out until the vendor is qualified.
 7. Open **Vetting & Profile**. Under **Documents** choose **Document type** `NDA`, choose a small PDF, PNG or JPG file (up to 10 MB; any small test PDF; a file renamed to .pdf is rejected because the real file type is checked) and click **Upload**. The upload takes a moment because ClamAV scans it. Then choose `Credit check`, pick another file and click **Upload**. Both lines under Documents now show "✓ uploaded" and the dashboard says "Under review by Legal".
 
@@ -471,8 +473,8 @@ and `DB_PASSWORD`, which is the `POSTGRES_PASSWORD` value), then `./mvnw spring-
 
 The login pages (sign-in, one-time code, set/update password, verify email, TOTP enrolment, error and logout pages) use the
 FirstRFP theme in `keycloak/themes/firstrfp/login/` (`realm.loginTheme = firstrfp`). It extends Keycloak 24's stock
-`keycloak.v2` (PatternFly 5) theme with `resources/css/firstrfp.css` plus a logo, favicon and ridge background; the FreeMarker
-templates are untouched. The colour tokens are copies of the SPA's `frontend/src/styles/theme.css` (a vitest test fails if
+`keycloak.v2` (PatternFly 5) theme with `resources/css/firstrfp.css` plus a logo, favicon and ridge background, and overrides one FreeMarker
+template, `login.ftl`, to add "New supplier? Register your company" below the form (it links to `<Base URL of client rfi-portal-spa>/register`). The colour tokens are copies of the SPA's `frontend/src/styles/theme.css` (a vitest test fails if
 they drift). The login pages follow the **operating system's light/dark preference** (`prefers-color-scheme`): Keycloak is
 another origin than the SPA, so the SPA's own toggle choice cannot be shared. No JavaScript, no remote fonts or images.
 
@@ -501,7 +503,7 @@ forwarded) and the backend trusts forwarded headers only from the Docker bridge 
 `172.16.0.0/12`). Docker Desktop NATs host and LAN clients to one gateway IP, so in this dev deployment the per-IP limiter
 (e.g. public vendor registration) behaves as one global bucket. It is in memory: restart the backend to reset it.
 
-Registering a new vendor: open http://localhost:5173/register (the sign-in page has no link to it); the "set your
+Registering a new vendor: open http://localhost:5173 and click **Register your company as a supplier** (also linked from the sign-in page, target: the SPA client's Base URL in the realm), or go to http://localhost:5173/register directly; the "set your
 password" email arrives in Mailpit (http://localhost:8025), and its link points at Keycloak on http://localhost:8180.
 
 How tokens work across the container network: the browser sees Keycloak at `http://localhost:8180` (`KC_HOSTNAME_URL`

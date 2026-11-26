@@ -244,6 +244,7 @@ flowchart TB
   app --> theme
 
   subgraph pub["Public routes"]
+    home["/ Landing (visitors) or redirect by role"]
     reg["/register"]
     cb["/auth/callback, /auth/silent"]
   end
@@ -283,6 +284,12 @@ flowchart TB
   silent renew via `/auth/silent`), keeps tokens in `sessionStorage` only, loads `/api/me` for the roles, and uses a loop
   guard (`loginGuard.ts`) that allows one login redirect per 30 s. `RequireRole` guards routes; landing page per role is
   Legal and SME `/rfis`, Admin `/admin`, Vendor `/vendor`.
+- **Public entry (`/`):** a visitor without a session sees the public `Landing` page (branding, how it works, **Sign in**,
+  **Register your company as a supplier** linking to `/register`) and is not redirected. While the session is being resolved
+  only a loading message is shown (no flash of the landing page); a signed-in user is redirected by role. Protected routes
+  keep auto-login (`RequireRole`) and return the user to the requested page. `/register` links back to the landing page and to
+  Sign in. The Keycloak login page (theme override `login.ftl`) also links "New supplier? Register your company" to
+  `<SPA client baseUrl>/register`.
 - **api/client.ts**: attaches the bearer token, turns error bodies into `ApiError` (using the server's curated
   `message`), refuses non-relative paths, and offers `apiBlob` for authenticated downloads (token never in a URL).
 - **survey/safeSurvey.ts**: `createSafeModel` is the only way a SurveyJS `Model` is built from staff-authored JSON: it

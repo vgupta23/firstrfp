@@ -38,6 +38,8 @@
     {
       "clientId": "rfi-portal-spa",
       "enabled": true,
+      "rootUrl": "http://localhost:5173",
+      "baseUrl": "http://localhost:5173/",
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,

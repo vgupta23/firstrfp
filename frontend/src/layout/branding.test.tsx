@@ -35,16 +35,14 @@ describe('branding', () => {
     expect(within(bar).getByRole('button', { name: 'Log out' })).toBeInTheDocument();
   });
 
-  it('the shell shows exactly one brand while a loading/redirect screen is displayed', () => {
+  it('the public shell shows exactly one brand while a loading screen is displayed', () => {
     render(
       <ThemeProvider>
         <QueryClientProvider client={qc()}>
           <WithAuth value={authValue(null, { loading: true })}>
             <MemoryRouter>
               <Routes>
-                <Route element={<Layout />}>
-                  <Route path="/" element={<Home />} />
-                </Route>
+                <Route path="/" element={<Home />} />
               </Routes>
             </MemoryRouter>
           </WithAuth>

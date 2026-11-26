@@ -88,3 +88,25 @@ describe.each([['light', light], ['dark', dark]] as const)('keycloak theme contr
     expect(r).toBeGreaterThanOrEqual(min);
   });
 });
+
+describe('supplier registration link on the login page', () => {
+  const ftl = read('login.ftl');
+  const template = JSON.parse(readFileSync(resolve('..', 'keycloak/rfi-realm.template.json'), 'utf8')) as {
+    clients: { clientId: string; rootUrl?: string; baseUrl?: string }[];
+  };
+
+  it('login.ftl links to <client baseUrl>/register with a fallback and adds no script', () => {
+    expect(ftl).toContain("client.baseUrl?remove_ending('/')}/register");
+    expect(ftl).toContain('supplierRegisterFallback');
+    expect(ftl).toContain('displayInfo=true');
+    expect(ftl.match(/<script/g)?.length).toBe(1); // only the stock password-visibility module
+    expect(ftl).toContain('passwordVisibility.js');
+    expect(read('messages/messages_en.properties')).toMatch(/supplierRegisterLink=Register your company/);
+  });
+
+  it('the realm template gives the SPA client a base URL (fresh installs)', () => {
+    const spaClient = template.clients.find((c) => c.clientId === 'rfi-portal-spa');
+    expect(spaClient?.rootUrl).toBe('http://localhost:5173');
+    expect(spaClient?.baseUrl).toBe('http://localhost:5173/');
+  });
+});
