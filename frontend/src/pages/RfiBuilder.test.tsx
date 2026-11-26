@@ -9,6 +9,7 @@ import { ApiError } from '../api/client';
 import type { Rfi, RfiStatus } from '../api/rfis';
 import * as rfisApi from '../api/rfis';
 import * as attachmentsApi from '../api/attachments';
+import * as addendaApi from '../api/addenda';
 import { RfiBuilder } from './RfiBuilder';
 
 vi.mock('../api/rfis', async (orig) => {
@@ -33,6 +34,12 @@ vi.mock('../api/attachments', async (orig) => ({
   uploadRfiAttachment: vi.fn(),
   deleteRfiAttachment: vi.fn(),
   downloadAttachment: vi.fn(),
+}));
+
+vi.mock('../api/addenda', async (orig) => ({
+  ...(await orig<typeof import('../api/addenda')>()),
+  listAddenda: vi.fn(() => Promise.resolve([])),
+  createAddendum: vi.fn(),
 }));
 
 vi.mock('../components/SurveyCreatorPanel', () => ({
@@ -83,7 +90,46 @@ function renderBuilder(roles: string[], r: Rfi, userId = 'user-1') {
 const btn = (name: RegExp | string) => screen.queryByRole('button', { name });
 const loaded = () => screen.findByTestId('creator');
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(addendaApi.listAddenda).mockResolvedValue([]);
+});
+
+describe('RfiBuilder addenda panel gating', () => {
+  const create = () => screen.queryByRole('button', { name: /create addendum/i });
+
+  it('ownerSme_seesCreateForm_onPublishedRfi', async () => {
+    renderBuilder(['sme_role'], rfi('PUBLISHED'));
+    expect(await screen.findByRole('region', { name: 'Addenda' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /create addendum/i })).toBeInTheDocument();
+  });
+
+  it('legal_seesPanel_butCannotCreate', async () => {
+    renderBuilder(['legal_role'], rfi('PUBLISHED'));
+    expect(await screen.findByRole('region', { name: 'Addenda' })).toBeInTheDocument();
+    await waitFor(() => expect(addendaApi.listAddenda).toHaveBeenCalledWith('r1'));
+    expect(create()).toBeNull();
+  });
+
+  it('otherSme_cannotCreate', async () => {
+    renderBuilder(['sme_role'], rfi('PUBLISHED'), 'someone-else');
+    expect(await screen.findByRole('region', { name: 'Addenda' })).toBeInTheDocument();
+    expect(create()).toBeNull();
+  });
+
+  it('closedRfi_showsPanel_withoutCreate', async () => {
+    renderBuilder(['sme_role'], rfi('CLOSED'));
+    expect(await screen.findByRole('region', { name: 'Addenda' })).toBeInTheDocument();
+    expect(create()).toBeNull();
+  });
+
+  it('draftRfi_hasNoAddendaPanel', async () => {
+    renderBuilder(['sme_role'], rfi('DRAFT'));
+    await loaded();
+    expect(screen.queryByRole('region', { name: 'Addenda' })).toBeNull();
+    expect(addendaApi.listAddenda).not.toHaveBeenCalled();
+  });
+});
 
 describe('RfiBuilder deadline', () => {
   const future = () => new Date(Date.now() + 5 * 86_400_000).toISOString();

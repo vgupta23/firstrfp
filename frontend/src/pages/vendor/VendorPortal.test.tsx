@@ -7,6 +7,7 @@ import { AppRoutes } from '../../App';
 import { ApiError } from '../../api/client';
 import * as vendorApi from '../../api/vendor';
 import * as attachmentsApi from '../../api/attachments';
+import * as addendaApi from '../../api/addenda';
 import { saveBlob } from '../../components/saveBlob';
 import type { ResponseSummary, VendorProfile, VendorRfi, VendorStatus } from '../../api/vendor';
 import { authValue, WithAuth } from '../../auth/testUtils';
@@ -33,6 +34,11 @@ vi.mock('../../api/attachments', async (orig) => ({
   listRfiAttachments: vi.fn(() => Promise.resolve([])),
   downloadAttachment: vi.fn(),
   uploadResponseFile: vi.fn(),
+}));
+
+vi.mock('../../api/addenda', async (orig) => ({
+  ...(await orig<typeof import('../../api/addenda')>()),
+  listVendorAddenda: vi.fn(() => Promise.resolve([])),
 }));
 
 vi.mock('../../components/saveBlob', () => ({ saveBlob: vi.fn() }));
@@ -104,6 +110,7 @@ beforeEach(() => {
   vi.mocked(vendorApi.listVendorResponses).mockResolvedValue([]);
   vi.mocked(vendorApi.listVendorRfis).mockResolvedValue([]);
   vi.mocked(vendorApi.getVendorResponse).mockResolvedValue(null);
+  vi.mocked(addendaApi.listVendorAddenda).mockResolvedValue([]);
 });
 
 describe('vendor shell', () => {
@@ -412,6 +419,32 @@ const ownResponse = (over: Partial<vendorApi.OwnResponse> = {}): vendorApi.OwnRe
   updatedAt: '2026-02-01T10:00:00Z',
   hasUnsubmittedChanges: false,
   ...over,
+});
+
+describe('Respond addenda', () => {
+  it('Respond_showsPublishedAddendaAsPlainText_withNotice', async () => {
+    vi.mocked(vendorApi.getVendorRfi).mockResolvedValue(rfi());
+    vi.mocked(addendaApi.listVendorAddenda).mockResolvedValue([
+      { number: 1, title: 'Scope', body: `${EVIL}\nsecond`, newCloseAt: null, publishedAt: '2026-02-01T10:00:00Z', attachments: [] },
+    ]);
+    const { container } = renderAt('/vendor/rfis/r1');
+    expect(await screen.findByText('1 addendum published')).toBeInTheDocument();
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('.addendum-body')!.textContent).toBe(`${EVIL}\nsecond`);
+  });
+
+  it('Respond_refetchesRfi_whenAnAddendumMovedTheDeadline', async () => {
+    const later = '2099-12-31T17:30:00Z';
+    vi.mocked(vendorApi.getVendorRfi)
+      .mockResolvedValueOnce(rfi({ closeAt: '2098-01-01T09:00:00Z' }))
+      .mockResolvedValue(rfi({ closeAt: later }));
+    vi.mocked(addendaApi.listVendorAddenda).mockResolvedValue([
+      { number: 1, title: 'Extension', body: 'More time', newCloseAt: later, publishedAt: '2026-02-01T10:00:00Z', attachments: [] },
+    ]);
+    renderAt('/vendor/rfis/r1');
+    await waitFor(() => expect(vendorApi.getVendorRfi).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(new RegExp(`Deadline: ${formatLocal(later)}`))).toBeInTheDocument();
+  });
 });
 
 describe('Respond', () => {

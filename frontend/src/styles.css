@@ -53,3 +53,7 @@ button.link { background: none; border: 0; padding: 0; color: #1a56db; text-deco
 button.link:disabled { color: #6b7280; cursor: default; }
 .badge-response-submitted { background: #d6f0dc; }
 .badge-response-withdrawn { background: #e0e0e0; color: #444; }
+
+.addendum-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0.5rem 0; }
+ul.plain { list-style: none; padding: 0; margin: 0; }
+.chip { display: inline-block; padding: 0 0.5rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.85em; }

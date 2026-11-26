@@ -20,6 +20,7 @@ import { RetryableLazy } from '../components/RetryableLazy';
 import { QuestionBankPicker } from '../components/QuestionBankPicker';
 import { AuditTimeline } from '../components/AuditTimeline';
 import { AttachmentsPanel } from '../components/AttachmentsPanel';
+import { AddendumPanel } from '../components/AddendumPanel';
 import { hasResponses, StatusBadge } from '../components/StatusBadge';
 import { collectQuestions, parseObject } from '../components/surveyJson';
 import { formatLocal, fromLocalInput, toLocalInput } from '../components/formatDate';
@@ -296,6 +297,10 @@ export function RfiBuilder() {
       )}
 
       <AttachmentsPanel rfiId={id} canEdit={canEditAttachments} />
+
+      {(s === 'PUBLISHED' || s === 'CLOSED') && (
+        <AddendumPanel rfiId={id} rfiStatus={s} isOwner={isOwner} isLegal={isLegal} />
+      )}
 
       <AuditTimeline rfiId={id} />
     </section>

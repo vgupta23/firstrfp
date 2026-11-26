@@ -6,6 +6,7 @@ import { RetryableLazy } from '../../components/RetryableLazy';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ResponseStatusChip } from '../../components/ResponseStatusChip';
 import { formatLocal } from '../../components/formatDate';
+import { VendorAddenda } from '../../components/AddendumPanel';
 
 const loadViewer = () => import('../../components/ResponseViewer');
 
@@ -31,6 +32,7 @@ export function VendorResponseView() {
             {detail.data.rfiNumber} · <StatusBadge status={detail.data.rfiStatus} /> ·{' '}
             <ResponseStatusChip status={detail.data.status} submittedAt={detail.data.submittedAt} /> · Last updated {formatLocal(detail.data.updatedAt)}
           </p>
+          <VendorAddenda rfiId={rfiId} closeAt={null} />
           <RetryableLazy
             load={loadViewer}
             label="The response viewer"
