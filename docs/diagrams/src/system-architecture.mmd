@@ -1,0 +1,32 @@
+flowchart TB
+  browser["Browser<br/>(SME / Legal / Admin / Vendor)"]
+
+  subgraph host["Docker host - all published ports bound to 127.0.0.1"]
+    subgraph net["Compose project rfi-portal - default bridge network"]
+      direction TB
+      subgraph appprofile["profile: app"]
+        fe["frontend<br/>nginx-unprivileged :8080<br/>SPA + /api/ reverse proxy<br/>healthcheck: wget / every 15s"]
+        be["backend<br/>Spring Boot 3.5, Java 21 :8080<br/>NOT published<br/>healthcheck: /actuator/health every 15s"]
+      end
+      kc["keycloak 24.0.5 start-dev :8080<br/>realm rfi, theme firstrfp<br/>healthcheck: /health/ready every 10s"]
+      pg[("postgres 16 :5432<br/>healthcheck: pg_isready every 5s")]
+      clam["clamav 1.4.7 :3310<br/>mem_limit 3g<br/>healthcheck: clamdcheck.sh every 30s"]
+      mail["mailpit v1.34.0<br/>SMTP :1025, web UI :8025"]
+    end
+    vup[("volume uploads")]
+    vpg[("volume pgdata")]
+    vclam[("volume clamdb")]
+  end
+
+  browser -->|"127.0.0.1:5173"| fe
+  browser -->|"127.0.0.1:8180 login pages, token endpoint"| kc
+  browser -.->|"127.0.0.1:8025 mail UI"| mail
+  fe -->|"/api/ proxy_pass backend:8080<br/>X-Forwarded-For overwritten"| be
+  be -->|"JDBC :5432"| pg
+  be -->|"JWKS + admin API<br/>keycloak:8080"| kc
+  be -->|"clamd INSTREAM :3310"| clam
+  be -->|"SMTP :1025"| mail
+  kc -->|"SMTP :1025"| mail
+  be --- vup
+  pg --- vpg
+  clam --- vclam

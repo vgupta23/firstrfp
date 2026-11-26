@@ -1,0 +1,23 @@
+flowchart LR
+  sme["SME<br/>drafts, publishes and closes RFIs,<br/>answers clarifications"]
+  legal["Legal<br/>approves or returns RFIs,<br/>vets vendors"]
+  admin["Admin<br/>manages internal users,<br/>question bank"]
+  vendor["Vendor<br/>self-registers, uploads vetting<br/>documents, responds to RFIs"]
+
+  portal["FirstRFP portal<br/>React SPA + Spring Boot API<br/>+ PostgreSQL"]
+
+  kc["Keycloak 24<br/>OIDC login, MFA, vendor and<br/>internal user accounts"]
+  smtp["SMTP server<br/>Mailpit in dev"]
+  clam["ClamAV<br/>clamd virus scanner"]
+
+  sme -->|"browser: HTTPS/HTTP"| portal
+  legal --> portal
+  admin --> portal
+  vendor --> portal
+  portal <-->|"OIDC code + PKCE,<br/>JWKS, admin REST API"| kc
+  portal -->|"workflow emails"| smtp
+  kc -->|"verify-email and set-password mails"| smtp
+  portal -->|"INSTREAM scan of every upload"| clam
+  smtp -.->|"mail delivered to"| sme
+  smtp -.-> legal
+  smtp -.-> vendor

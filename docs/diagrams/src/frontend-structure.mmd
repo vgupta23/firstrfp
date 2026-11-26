@@ -1,0 +1,49 @@
+flowchart TB
+  main["main.tsx<br/>ThemeProvider, BrowserRouter, QueryClientProvider"]
+  app["App.tsx<br/>AuthProvider + routes"]
+  main --> app
+
+  subgraph infra["Infrastructure modules"]
+    auth["auth/<br/>AuthProvider, oidc.ts (oidc-client-ts, PKCE,<br/>sessionStorage), RequireRole, loginGuard, roles.ts"]
+    apic["api/client.ts<br/>bearer token, ApiError, curated messages,<br/>apiBlob for downloads; api/*.ts per area"]
+    theme["theme/ + styles/theme.css<br/>light/dark, firstrfp-theme in localStorage"]
+    survey["survey/safeSurvey.ts<br/>createSafeModel: strips staff HTML,<br/>escapes markdown and html questions"]
+    layout["layout/Layout.tsx<br/>nav filtered by role"]
+  end
+  app --> auth
+  auth --> apic
+  app --> layout
+  app --> theme
+
+  subgraph pub["Public routes"]
+    reg["/register"]
+    cb["/auth/callback, /auth/silent"]
+  end
+
+  subgraph staff["Staff routes (sme_role, legal_role, admin_role)"]
+    rfis["/rfis RfiList"]
+    rfib["/rfis/:id RfiBuilder<br/>(Survey Creator, workflow, addenda,<br/>attachments, clarifications, audit)"]
+    rfir["/rfis/:id/responses RfiResponses<br/>(viewer, CSV/XLSX export)"]
+    bankp["/bank QuestionBankPage"]
+    vet["/vendors VettingQueue<br/>(legal_role, admin_role)"]
+    adm["/admin AdminHome<br/>(admin_role)"]
+  end
+
+  subgraph ven["Vendor routes (vendor_role)"]
+    vh["/vendor VendorHome"]
+    vp["/vendor/profile VendorProfile<br/>(profile, documents)"]
+    vl["/vendor/rfis VendorRfiList<br/>(QualifiedOnly)"]
+    vr["/vendor/rfis/:id VendorRespond<br/>(QualifiedOnly)"]
+    vv["/vendor/responses/:rfiId VendorResponseView"]
+  end
+
+  app --> pub
+  app --> staff
+  app --> ven
+  rfib --> survey
+  rfir --> survey
+  vr --> survey
+  vv --> survey
+  staff --> apic
+  ven --> apic
+  pub --> apic

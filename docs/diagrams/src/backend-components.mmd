@@ -1,0 +1,62 @@
+flowchart TB
+  subgraph edge["Cross-cutting"]
+    security["security<br/>SecurityConfig, JWT decoder + azp check,<br/>CurrentUser, UserSyncFilter, rate limiter, /api/me"]
+    common["common<br/>ApiExceptionAdvice, JsonInput,<br/>NUL filter and Jackson module"]
+    audit["audit<br/>AuditService, append-only audit_log"]
+    user["user<br/>UserAccount (users), upsert on each request"]
+  end
+
+  subgraph core["Domain modules"]
+    rfi["rfi<br/>RFI workflow state machine, versions,<br/>addenda, vendor RFI view,<br/>RfiDeadlineJob"]
+    bank["bank<br/>question bank (SurveyJS question JSON)"]
+    vendor["vendor<br/>profile, vetting documents, qualify/reject/prevet,<br/>self-registration, QualificationExpiryJob"]
+    response["response<br/>draft / submit / withdraw, staff view,<br/>CSV + XLSX export"]
+    qa["qa<br/>vendor clarifications Q and A"]
+    files["files<br/>attachments, UploadScanGate,<br/>ClamAvScanner, local storage cleanup"]
+  end
+
+  subgraph integ["Integration"]
+    notify["notify<br/>domain events, AFTER_COMMIT listeners,<br/>async mail, EmailTemplates"]
+    keycloak["keycloak<br/>KeycloakAdminClient<br/>(service account)"]
+    admin["admin<br/>internal user management"]
+    retention["retention<br/>RetentionJob (daily)"]
+  end
+
+  rfi --> bank
+  rfi --> files
+  rfi --> vendor
+  response --> rfi
+  response --> vendor
+  response --> files
+  qa --> rfi
+  qa --> vendor
+  qa --> files
+  files --> rfi
+  files --> vendor
+  files --> response
+  vendor --> keycloak
+  vendor --> files
+  admin --> keycloak
+  retention --> vendor
+  retention --> files
+
+  rfi -. events .-> notify
+  response -. events .-> notify
+  qa -. events .-> notify
+  vendor -. events .-> notify
+  notify --> keycloak
+  notify --> rfi
+  notify --> vendor
+  notify --> qa
+
+  rfi --> audit
+  response --> audit
+  qa --> audit
+  vendor --> audit
+  files --> audit
+  admin --> audit
+  retention --> audit
+  security --> user
+  rfi --> common
+  response --> common
+  bank --> common
