@@ -35,5 +35,26 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  # Virus scanner for every upload. On first boot freshclam downloads the signature database (a few minutes); until the
+  # healthcheck passes, uploads are refused with 503 (the backend fails closed).
+  clamav:
+    image: clamav/clamav:1.4
+    environment:
+      # 26 MB: just above the 25 MB attachment limit, so a maximal upload is scanned instead of rejected by clamd
+      CLAMD_CONF_StreamMaxLength: 26M
+      CLAMD_CONF_MaxFileSize: 26M
+      CLAMD_CONF_MaxScanSize: 100M
+    ports:
+      - "3310:3310"
+    volumes:
+      - clamdb:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 6m
+
 volumes:
   pgdata:
+  clamdb:

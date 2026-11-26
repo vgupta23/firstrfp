@@ -1,6 +1,8 @@
 package com.rfiportal.vendor;
 
 import com.rfiportal.audit.AuditService;
+import com.rfiportal.files.StorageCleanup;
+import com.rfiportal.files.UploadScanGate;
 import com.rfiportal.notify.DomainEvents.VendorQualified;
 import com.rfiportal.notify.DomainEvents.VendorRejected;
 import com.rfiportal.security.CurrentUser;
@@ -23,6 +25,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -69,9 +72,14 @@ public class VendorService implements VendorQualification {
     private final AuditService audit;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final UploadScanGate scanGate;
+    private final TransactionTemplate tx;
 
     public VendorService(VendorRepository vendors, VendorDocumentRepository documents, DocumentStorage storage,
-            AuditService audit, ApplicationEventPublisher events, Clock clock) {
+            AuditService audit, ApplicationEventPublisher events, Clock clock, UploadScanGate scanGate,
+            TransactionTemplate tx) {
+        this.scanGate = scanGate;
+        this.tx = tx;
         this.vendors = vendors;
         this.documents = documents;
         this.storage = storage;
@@ -115,33 +123,35 @@ public class VendorService implements VendorQualification {
         return respond(v);
     }
 
-    @Transactional
+    /** Validates and scans the file first (no locks held), then stores it and the row in one transaction. */
     public DocumentResponse uploadDocument(CurrentUser me, DocumentType type, MultipartFile file) {
-        Vendor v = vendors.findForUpdateByUserId(me.userId()).orElseThrow(VendorService::vendorNotFound);
         String contentType = DocumentValidator.validate(file, MAX_UPLOAD_BYTES);
         String name = DocumentValidator.sanitizeName(file.getOriginalFilename());
+        scanGate.requireClean(file);
+        return tx.execute(status -> persistDocument(me, type, file, contentType, name));
+    }
+
+    private DocumentResponse persistDocument(CurrentUser me, DocumentType type, MultipartFile file,
+            String contentType, String name) {
+        Vendor v = vendors.findForUpdateByUserId(me.userId()).orElseThrow(VendorService::vendorNotFound);
         String path;
         try {
             path = storage.save(v.getId(), file);
         } catch (IOException e) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Could not store the document");
         }
-        try {
-            VendorDocument doc = documents.saveAndFlush(
-                    new VendorDocument(v.getId(), type, name, path, contentType, file.getSize(), clock.instant()));
-            if (documents.existsByVendorIdAndDocType(v.getId(), DocumentType.NDA)
-                    && documents.existsByVendorIdAndDocType(v.getId(), DocumentType.CREDIT_CHECK)
-                    && Action.DOCS_COMPLETE.from.contains(v.getStatus())) {
-                VendorStatus from = apply(v, Action.DOCS_COMPLETE, null, clock.instant());
-                audit.record("VENDOR", v.getId(), "VENDOR_DOCS_SUBMITTED", me.userId(),
-                        Map.of("from", from.name(), "to", v.getStatus().name()));
-            }
-            return new DocumentResponse(doc.getId(), doc.getDocType(), doc.getFileName(), doc.getContentType(),
-                    doc.getSizeBytes(), doc.getUploadedAt(), true);
-        } catch (RuntimeException e) {
-            storage.delete(path);
-            throw e;
+        StorageCleanup.deleteOnRollback(storage, path);
+        VendorDocument doc = documents.saveAndFlush(
+                new VendorDocument(v.getId(), type, name, path, contentType, file.getSize(), clock.instant()));
+        if (documents.existsByVendorIdAndDocType(v.getId(), DocumentType.NDA)
+                && documents.existsByVendorIdAndDocType(v.getId(), DocumentType.CREDIT_CHECK)
+                && Action.DOCS_COMPLETE.from.contains(v.getStatus())) {
+            VendorStatus from = apply(v, Action.DOCS_COMPLETE, null, clock.instant());
+            audit.record("VENDOR", v.getId(), "VENDOR_DOCS_SUBMITTED", me.userId(),
+                    Map.of("from", from.name(), "to", v.getStatus().name()));
         }
+        return new DocumentResponse(doc.getId(), doc.getDocType(), doc.getFileName(), doc.getContentType(),
+                doc.getSizeBytes(), doc.getUploadedAt(), true);
     }
 
     public record Download(String fileName, String contentType, long size, InputStream stream) {}

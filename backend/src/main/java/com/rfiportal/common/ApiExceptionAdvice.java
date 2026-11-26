@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -28,5 +29,11 @@ public class ApiExceptionAdvice {
         body.put("message", e.getReason() == null ? "" : e.getReason());
         body.put("path", request.getRequestURI());
         return ResponseEntity.status(code).headers(e.getHeaders()).body(body);
+    }
+
+    /** The multipart parser's own cap (25 MB per file); reported like every other file-size rejection. */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<Map<String, Object>> tooLarge(MaxUploadSizeExceededException e, HttpServletRequest request) {
+        return handle(new ResponseStatusException(HttpStatus.BAD_REQUEST, "File exceeds the 25 MB limit"), request);
     }
 }

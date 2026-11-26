@@ -2,6 +2,8 @@ package com.rfiportal.response;
 
 import com.rfiportal.audit.AuditService;
 import com.rfiportal.common.JsonInput;
+import com.rfiportal.files.AttachmentOwner;
+import com.rfiportal.files.AttachmentRepository;
 import com.rfiportal.notify.DomainEvents.ResponseReceived;
 import com.rfiportal.response.ResponseDtos.OwnResponse;
 import com.rfiportal.response.ResponseDtos.OwnResponseDetail;
@@ -18,9 +20,12 @@ import com.rfiportal.vendor.VendorRepository;
 import com.rfiportal.vendor.VendorStatus;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
@@ -38,13 +43,15 @@ public class ResponseService {
     private final RfiRepository rfis;
     private final RfiVersionRepository versions;
     private final VendorRepository vendors;
+    private final AttachmentRepository attachments;
     private final AuditService audit;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public ResponseService(SubmittedResponseRepository responses, RfiRepository rfis, RfiVersionRepository versions,
-            VendorRepository vendors, AuditService audit, ApplicationEventPublisher events,
-            Clock clock) {
+            VendorRepository vendors, AttachmentRepository attachments, AuditService audit,
+            ApplicationEventPublisher events, Clock clock) {
+        this.attachments = attachments;
         this.responses = responses;
         this.rfis = rfis;
         this.versions = versions;
@@ -70,6 +77,7 @@ public class ResponseService {
         if (rfi.getStatus() != RfiStatus.PUBLISHED) {
             throw rfiNotFound();
         }
+        requireOwnFileReferences(normalised, rfiId, me.userId());
         Instant now = clock.instant();
         SubmittedResponse existing = responses.findByRfiIdAndVendorId(rfiId, vendor.getId()).orElse(null);
         if (existing != null) {
@@ -142,6 +150,23 @@ public class ResponseService {
     private Vendor qualifiedVendorForUpdate(CurrentUser me) {
         return vendors.findForUpdateByUserId(me.userId()).filter(v -> v.getStatus() == VendorStatus.QUALIFIED)
                 .orElseThrow(ResponseService::rfiNotFound);
+    }
+
+    private static final java.util.regex.Pattern FILE_REF = java.util.regex.Pattern.compile(
+            "attachment:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})");
+
+    /** File answers may only point (as "attachment:&lt;uuid&gt;") at files this vendor uploaded for this RFI. */
+    private void requireOwnFileReferences(String normalisedAnswers, UUID rfiId, UUID userId) {
+        Set<UUID> ids = new HashSet<>();
+        Matcher m = FILE_REF.matcher(normalisedAnswers);
+        while (m.find()) {
+            ids.add(UUID.fromString(m.group(1)));
+        }
+        if (!ids.isEmpty() && attachments.countByIdInAndOwnerTypeAndOwnerIdAndUploadedBy(ids,
+                AttachmentOwner.RESPONSE, rfiId, userId) != ids.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "The response refers to a file that was not uploaded for this RFI");
+        }
     }
 
     private static String normalise(String answersJson) {

@@ -74,17 +74,8 @@ final class DocumentValidator {
         return data.length >= prefix.length && Arrays.equals(Arrays.copyOf(data, prefix.length), prefix);
     }
 
-    /** Strips directories and control characters and caps the length; for metadata only, never for a path. */
     static String sanitizeName(String original) {
-        String n = original == null ? "" : original;
-        n = n.substring(Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\')) + 1);
-        n = n.replaceAll("[\\p{Cntrl}\"]", "").strip();
-        if (n.length() > 255) {
-            int dot = n.lastIndexOf('.');
-            String ext = dot >= 0 && n.length() - dot <= 10 ? n.substring(dot) : "";
-            n = n.substring(0, 255 - ext.length()) + ext;
-        }
-        return n.isBlank() ? "document" : n;
+        return com.rfiportal.files.FileNames.sanitize(original);
     }
 
     private static ResponseStatusException bad(String msg) {

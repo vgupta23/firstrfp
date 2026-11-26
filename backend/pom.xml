@@ -19,7 +19,7 @@
         <java.version>21</java.version>
         <maven.compiler.release>21</maven.compiler.release>
         <!-- 1.21.4+ needed for Docker Engine 29+ (min API 1.44) -->
-        <test.excluded.groups>keycloak</test.excluded.groups>
+        <test.excluded.groups>keycloak,slow</test.excluded.groups>
         <testcontainers.version>1.21.4</testcontainers.version>
     </properties>
 

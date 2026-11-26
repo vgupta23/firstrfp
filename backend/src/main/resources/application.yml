@@ -18,7 +18,7 @@ spring:
           issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/rfi}
   servlet:
     multipart:
-      # the 10 MB vendor-document limit is enforced (400) in VendorService; this only bounds the parser
+      # the 10 MB vendor-document and 25 MB attachment limits are enforced (400) in the services; this only bounds the parser
       max-file-size: 25MB
       max-request-size: 26MB
   mail:
@@ -53,6 +53,15 @@ rfi:
     queue-capacity: 200
   storage:
     dir: ${RFI_STORAGE_DIR:./data/uploads}
+  clamav:
+    # scanning is mandatory: infected uploads are rejected, an unreachable scanner rejects uploads too (fail closed).
+    # Only set enabled=false for local development; a WARN is logged at startup.
+    enabled: ${RFI_CLAMAV_ENABLED:true}
+    host: ${RFI_CLAMAV_HOST:localhost}
+    port: ${RFI_CLAMAV_PORT:3310}
+    # keep in step with clamd StreamMaxLength (26M in docker-compose.yml); 25 MB is the largest accepted upload
+    max-stream-bytes: 27262976
+    total-timeout-ms: 120000
   crypto:
     # required: base64 32-byte key (env RFI_CRYPTO_KEY); the 'dev' profile supplies a dev-only one
     key: ${RFI_CRYPTO_KEY:}

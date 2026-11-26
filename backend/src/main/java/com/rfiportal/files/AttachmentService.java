@@ -1,0 +1,241 @@
+package com.rfiportal.files;
+
+import com.rfiportal.audit.AuditService;
+import com.rfiportal.files.AttachmentDtos.AttachmentResponse;
+import com.rfiportal.files.AttachmentDtos.UploadedFile;
+import com.rfiportal.response.SubmittedResponseRepository;
+import com.rfiportal.rfi.Rfi;
+import com.rfiportal.rfi.RfiRepository;
+import com.rfiportal.rfi.RfiStatus;
+import com.rfiportal.security.CurrentUser;
+import com.rfiportal.vendor.DocumentStorage;
+import com.rfiportal.vendor.Vendor;
+import com.rfiportal.vendor.VendorRepository;
+import com.rfiportal.vendor.VendorStatus;
+import java.io.IOException;
+import java.io.InputStream;
+import java.time.Clock;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * Every upload runs: cheap permission/state pre-check, then type/size/signature checks, then the virus scan, all with no
+ * locks held; only then a short transaction that re-checks under row locks, writes the file and inserts the row.
+ */
+@Service
+public class AttachmentService {
+
+    static final int MAX_PER_RFI = 20;
+    static final int MAX_PER_RESPONSE = 10;
+    static final long MAX_RESPONSE_BYTES = 50L * 1024 * 1024;
+
+    private final AttachmentRepository attachments;
+    private final RfiRepository rfis;
+    private final VendorRepository vendors;
+    private final SubmittedResponseRepository responses;
+    private final DocumentStorage storage;
+    private final UploadScanGate scanGate;
+    private final AuditService audit;
+    private final TransactionTemplate tx;
+    private final Clock clock;
+
+    public AttachmentService(AttachmentRepository attachments, RfiRepository rfis, VendorRepository vendors,
+            SubmittedResponseRepository responses, DocumentStorage storage, UploadScanGate scanGate,
+            AuditService audit, TransactionTemplate tx, Clock clock) {
+        this.attachments = attachments;
+        this.rfis = rfis;
+        this.vendors = vendors;
+        this.responses = responses;
+        this.storage = storage;
+        this.scanGate = scanGate;
+        this.audit = audit;
+        this.tx = tx;
+        this.clock = clock;
+    }
+
+    // ---- RFI attachments (staff)
+
+    public AttachmentResponse uploadToRfi(CurrentUser me, UUID rfiId, MultipartFile file) {
+        Rfi pre = rfis.findById(rfiId).orElseThrow(AttachmentService::rfiNotFound);
+        requireEditableBy(me, pre);
+        AttachmentRules.Checked checked = AttachmentRules.validate(file);
+        scanGate.requireClean(file);
+        return tx.execute(status -> {
+            Rfi rfi = rfis.findForUpdate(rfiId).orElseThrow(AttachmentService::rfiNotFound);
+            requireEditableBy(me, rfi);
+            if (attachments.countByOwnerTypeAndOwnerId(AttachmentOwner.RFI, rfiId) >= MAX_PER_RFI) {
+                throw bad("An RFI can have at most " + MAX_PER_RFI + " attachments");
+            }
+            return AttachmentResponse.from(store(me, AttachmentOwner.RFI, rfiId, file, checked));
+        });
+    }
+
+    @Transactional
+    public void deleteFromRfi(CurrentUser me, UUID rfiId, UUID attachmentId) {
+        Rfi rfi = rfis.findForUpdate(rfiId).orElseThrow(AttachmentService::rfiNotFound);
+        requireEditableBy(me, rfi);
+        Attachment a = attachments.findByIdAndOwnerTypeAndOwnerId(attachmentId, AttachmentOwner.RFI, rfiId)
+                .orElseThrow(AttachmentService::attachmentNotFound);
+        attachments.delete(a);
+        Map<String, Object> detail = new HashMap<>();
+        detail.put("ownerType", a.getOwnerType().name());
+        detail.put("ownerId", a.getOwnerId().toString());
+        detail.put("fileName", a.getOriginalName());
+        audit.record("ATTACHMENT", a.getId(), "ATTACHMENT_DELETED", me.userId(), detail);
+        StorageCleanup.deleteAfterCommit(storage, a.getStoragePath());
+    }
+
+    /** Staff see every RFI's list; a vendor only for an RFI they are eligible to see, otherwise 404. */
+    @Transactional(readOnly = true)
+    public List<AttachmentResponse> listForRfi(CurrentUser me, UUID rfiId) {
+        Rfi rfi = rfis.findById(rfiId).orElseThrow(AttachmentService::rfiNotFound);
+        if (!isStaff(me) && !vendorMaySeeRfiFiles(me, rfi)) {
+            throw rfiNotFound();
+        }
+        return attachments.findByOwnerTypeAndOwnerIdOrderByCreatedAtAsc(AttachmentOwner.RFI, rfiId).stream()
+                .map(AttachmentResponse::from).toList();
+    }
+
+    // ---- vendor response attachments
+
+    public UploadedFile uploadResponseFile(CurrentUser me, UUID rfiId, MultipartFile file) {
+        qualifiedVendor(me); // unqualified or unknown vendors learn nothing
+        requireOpenForResponses(rfis.findById(rfiId).orElseThrow(AttachmentService::rfiNotFound));
+        AttachmentRules.Checked checked = AttachmentRules.validate(file);
+        scanGate.requireClean(file);
+        return tx.execute(status -> {
+            // same lock order as ResponseService: vendor, then RFI
+            vendors.findForUpdateByUserId(me.userId()).filter(v -> v.getStatus() == VendorStatus.QUALIFIED)
+                    .orElseThrow(AttachmentService::rfiNotFound);
+            Rfi rfi = rfis.findForUpdate(rfiId).orElseThrow(AttachmentService::rfiNotFound);
+            requireOpenForResponses(rfi);
+            if (attachments.countByOwnerTypeAndOwnerIdAndUploadedBy(AttachmentOwner.RESPONSE, rfiId,
+                    me.userId()) >= MAX_PER_RESPONSE) {
+                throw bad("A response can have at most " + MAX_PER_RESPONSE + " files");
+            }
+            if (attachments.sumSize(AttachmentOwner.RESPONSE, rfiId, me.userId()) + file.getSize()
+                    > MAX_RESPONSE_BYTES) {
+                throw bad("A response can have at most 50 MB of files in total");
+            }
+            Attachment a = store(me, AttachmentOwner.RESPONSE, rfiId, file, checked);
+            return new UploadedFile(a.getId(), a.getOriginalName(), a.getSizeBytes(), a.getContentType());
+        });
+    }
+
+    // ---- download
+
+    public record Download(String name, String contentType, long size, InputStream stream) {}
+
+    /** 404 (never 403) whenever the caller may not see the file, so existence is not revealed. */
+    @Transactional(readOnly = true)
+    public Download download(CurrentUser me, UUID attachmentId) {
+        Attachment a = attachments.findById(attachmentId).orElseThrow(AttachmentService::attachmentNotFound);
+        if (!canRead(me, a)) {
+            throw attachmentNotFound();
+        }
+        try {
+            return new Download(a.getOriginalName(), a.getContentType(), a.getSizeBytes(),
+                    storage.load(a.getStoragePath()));
+        } catch (IOException | RuntimeException e) {
+            throw attachmentNotFound();
+        }
+    }
+
+    private boolean canRead(CurrentUser me, Attachment a) {
+        return switch (a.getOwnerType()) {
+            case RFI -> isStaff(me) || rfis.findById(a.getOwnerId()).map(r -> vendorMaySeeRfiFiles(me, r)).orElse(false);
+            case RESPONSE -> isStaff(me) || (me.has("vendor_role") && a.getUploadedBy().equals(me.userId()));
+            case ADDENDUM -> isStaff(me);
+        };
+    }
+
+    // ---- helpers
+
+    private Attachment store(CurrentUser me, AttachmentOwner type, UUID ownerId, MultipartFile file,
+            AttachmentRules.Checked checked) {
+        String path;
+        try {
+            path = storage.save("attachments/" + type + "/" + ownerId, file);
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Could not store the file");
+        }
+        StorageCleanup.deleteOnRollback(storage, path);
+        Attachment a = attachments.saveAndFlush(new Attachment(type, ownerId, checked.name(), path,
+                checked.contentType(), file.getSize(), me.userId(), clock.instant()));
+        Map<String, Object> detail = new HashMap<>();
+        detail.put("ownerType", type.name());
+        detail.put("ownerId", ownerId.toString());
+        detail.put("fileName", a.getOriginalName());
+        detail.put("size", a.getSizeBytes());
+        audit.record("ATTACHMENT", a.getId(), "ATTACHMENT_UPLOADED", me.userId(), detail);
+        return a;
+    }
+
+    private static boolean isStaff(CurrentUser me) {
+        return me.has("sme_role") || me.has("legal_role") || me.has("admin_role");
+    }
+
+    /** Owner SME or Legal, and only while the RFI is still being drafted or reviewed. */
+    private static void requireEditableBy(CurrentUser me, Rfi rfi) {
+        boolean legal = me.has("legal_role");
+        boolean owner = me.has("sme_role") && rfi.getCreatedBy().equals(me.userId());
+        if (!legal && !owner) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed to access this RFI");
+        }
+        if (rfi.getStatus() != RfiStatus.DRAFT && rfi.getStatus() != RfiStatus.LEGAL_REVIEW) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Attachments cannot be changed in status " + rfi.getStatus());
+        }
+    }
+
+    private boolean vendorMaySeeRfiFiles(CurrentUser me, Rfi rfi) {
+        if (!me.has("vendor_role") || me.userId() == null) {
+            return false;
+        }
+        Vendor v = vendors.findByUserId(me.userId()).filter(x -> x.getStatus() == VendorStatus.QUALIFIED)
+                .orElse(null);
+        if (v == null) {
+            return false;
+        }
+        return rfi.getStatus() == RfiStatus.PUBLISHED
+                || (rfi.getStatus() == RfiStatus.CLOSED
+                        && responses.findByRfiIdAndVendorId(rfi.getId(), v.getId()).isPresent());
+    }
+
+    private Vendor qualifiedVendor(CurrentUser me) {
+        return vendors.findByUserId(me.userId()).filter(v -> v.getStatus() == VendorStatus.QUALIFIED)
+                .orElseThrow(AttachmentService::rfiNotFound);
+    }
+
+    private void requireOpenForResponses(Rfi rfi) {
+        if (rfi.getStatus() == RfiStatus.CLOSED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This RFI is closed");
+        }
+        if (rfi.getStatus() != RfiStatus.PUBLISHED) {
+            throw rfiNotFound();
+        }
+        if (rfi.getCloseAt() == null || !rfi.getCloseAt().isAfter(clock.instant())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This RFI is closed");
+        }
+    }
+
+    private static ResponseStatusException bad(String msg) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, msg);
+    }
+
+    private static ResponseStatusException rfiNotFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "RFI not found");
+    }
+
+    private static ResponseStatusException attachmentNotFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Attachment not found");
+    }
+}

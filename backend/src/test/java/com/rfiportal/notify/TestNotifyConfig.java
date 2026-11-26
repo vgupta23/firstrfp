@@ -13,6 +13,11 @@ public class TestNotifyConfig {
     @Bean
     RecordingMailSender mailSender() { return new RecordingMailSender(); }
 
+    /** No integration test talks to a real clamd; the real protocol is covered by ClamAvScannerTest. */
+    @Bean
+    @Primary
+    com.rfiportal.files.FakeVirusScanner fakeVirusScanner() { return new com.rfiportal.files.FakeVirusScanner(); }
+
     @Bean
     @Primary
     FakeKeycloakAdminClient fakeKeycloakAdminClient() { return new FakeKeycloakAdminClient(); }

@@ -19,14 +19,22 @@ public class LocalDocumentStorage implements DocumentStorage {
     }
 
     @Override
-    public String save(UUID vendorId, MultipartFile file) throws IOException {
-        Path dir = root.resolve(vendorId.toString());
+    public String save(String directory, MultipartFile file) throws IOException {
+        Path dir = resolve(directory);
         Files.createDirectories(dir);
         String name = UUID.randomUUID().toString();
+        Path target = dir.resolve(name);
         try (InputStream in = file.getInputStream()) {
-            Files.copy(in, dir.resolve(name));
+            Files.copy(in, target);
+        } catch (IOException | RuntimeException e) {
+            try {
+                Files.deleteIfExists(target); // never leave a partially written file behind
+            } catch (IOException ignored) {
+                // best effort
+            }
+            throw e;
         }
-        return vendorId + "/" + name;
+        return directory + "/" + name;
     }
 
     @Override
