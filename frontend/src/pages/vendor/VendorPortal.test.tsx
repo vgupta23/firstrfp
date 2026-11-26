@@ -8,6 +8,7 @@ import { ApiError } from '../../api/client';
 import * as vendorApi from '../../api/vendor';
 import * as attachmentsApi from '../../api/attachments';
 import * as addendaApi from '../../api/addenda';
+import * as clarApi from '../../api/clarifications';
 import { saveBlob } from '../../components/saveBlob';
 import type { ResponseSummary, VendorProfile, VendorRfi, VendorStatus } from '../../api/vendor';
 import { authValue, WithAuth } from '../../auth/testUtils';
@@ -624,6 +625,33 @@ describe('Respond', () => {
     vi.mocked(vendorApi.getVendorRfi).mockRejectedValue(new ApiError(404, 'RFI not found'));
     renderAt('/vendor/rfis/zzz');
     expect(await screen.findByRole('alert')).toHaveTextContent(/not available/i);
+  });
+});
+
+describe('Respond clarifications', () => {
+  const data = {
+    published: [{ publicQuestionText: '<b>Q?</b>', answerText: 'An answer', answeredAt: '2026-02-02T10:00:00Z' }],
+    mine: [{ questionText: 'Mine', status: 'PENDING' as const, askedAt: '2026-02-01T10:00:00Z' }],
+  };
+
+  it('Respond_showsClarificationsSection_askEnabledWhileOpen', async () => {
+    vi.mocked(clarApi.listVendorClarifications).mockResolvedValue(data);
+    vi.mocked(vendorApi.getVendorRfi).mockResolvedValue(rfi());
+    renderAt('/vendor/rfis/r1');
+    const region = await screen.findByRole('region', { name: 'Clarifications' });
+    expect(within(region).getByText('<b>Q?</b>')).toBeInTheDocument();
+    expect(within(region).getByText('Mine')).toBeInTheDocument();
+    expect(within(region).getByLabelText(/^your question$/i)).toBeEnabled();
+  });
+
+  it('Respond_clarificationsReadOnly_afterTheDeadline', async () => {
+    vi.mocked(clarApi.listVendorClarifications).mockResolvedValue(data);
+    vi.mocked(vendorApi.getVendorRfi).mockResolvedValue(rfi({ closeAt: '2020-01-01T00:00:00Z' }));
+    renderAt('/vendor/rfis/r1');
+    const region = await screen.findByRole('region', { name: 'Clarifications' });
+    expect(within(region).getByLabelText(/^your question$/i)).toBeDisabled();
+    expect(within(region).getByText(/no longer accepting questions/i)).toBeInTheDocument();
+    expect(within(region).getByText('An answer')).toBeInTheDocument();
   });
 });
 

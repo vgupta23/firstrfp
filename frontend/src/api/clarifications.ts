@@ -14,6 +14,7 @@ export interface StaffClarification {
   status: ClarificationStatus;
   askedAt: string;
   answeredAt: string | null;
+  lastEditedAt: string | null;
   answeredBy: string | null;
   unpublishedAt: string | null;
   unpublishedBy: string | null;

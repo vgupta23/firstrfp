@@ -29,6 +29,7 @@ const item = (n: number, over: Partial<StaffClarification> = {}): StaffClarifica
   status: 'OPEN',
   askedAt: '2026-02-01T10:00:00Z',
   answeredAt: null,
+  lastEditedAt: null,
   answeredBy: null,
   unpublishedAt: null,
   unpublishedBy: null,

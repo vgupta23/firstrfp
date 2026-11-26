@@ -448,7 +448,7 @@ describe('RfiBuilder clarifications panel gating', () => {
   const item = {
     id: 'c1', rfiId: 'r1', askedByVendorId: 'v1', askedByVendorLegalName: 'Acme Ltd', questionText: 'Why?',
     publicQuestionText: null, answerText: null, status: 'OPEN' as const, askedAt: '2026-02-01T10:00:00Z',
-    answeredAt: null, answeredBy: null, unpublishedAt: null, unpublishedBy: null,
+    answeredAt: null, lastEditedAt: null, answeredBy: null, unpublishedAt: null, unpublishedBy: null,
   };
 
   beforeEach(() => {
