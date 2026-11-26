@@ -34,6 +34,7 @@
     "T23",
     "T24",
     "T25",
+    "T26",
     "T16"
   ],
   "tasks": {
@@ -298,6 +299,17 @@
     },
     "T25": {
       "name": "Deploy: Dockerfiles, compose app profile, Docker Desktop run",
+      "commits": [
+        "f2804da",
+        "a73bb33",
+        "45f4f87"
+      ],
+      "fix_rounds": 1,
+      "tests": "450 backend; live stack verification",
+      "notes": "Deployed full stack to Docker Desktop (6 healthy services). Review found a rate-limit bypass via a spoofable forwarded-address header and services published on all network interfaces; both fixed."
+    },
+    "T26": {
+      "name": "FirstRFP branding, blue theme and light/dark mode (user request)",
       "commits": [],
       "fix_rounds": 0,
       "tests": "",
