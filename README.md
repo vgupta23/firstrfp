@@ -24,7 +24,7 @@ FirstRFP (the RFI Portal) lets buyers (SME and Legal staff) issue Requests for I
     docker compose -p rfi-portal --profile app up --build -d   # 2. start everything (first ClamAV boot takes minutes)
     open http://localhost:5173                              # 3. open the app
 
-The seeded dev accounts (and how to sign in with them) are in your local, untracked `DEFAULTS.md`.
+The generated accounts and how to sign in with them are in your local, untracked `DEFAULTS.md` (created by `scripts/gen-env.sh`).
 
 ## Architecture
 
@@ -59,13 +59,19 @@ Security & operations.
 
 ## Local environment
 
+    scripts/gen-env.sh       # once: random per-install secrets in .env, the realm import file, DEFAULTS.md
     docker compose up -d     # Postgres :5432, Keycloak :8180, Mailpit (SMTP 1025, UI http://localhost:8025), ClamAV :3310
 
-Keycloak admin console: http://localhost:8180 (REDACTED/REDACTED), realm `rfi` imported from `keycloak/rfi-realm.json`.
-Dev users (password `REDACTED`): `sme`, `legal`, `vendor`, `admin` (one per realm role). `sme`, `legal` and `admin` also
-need a one-time code, see "Security & operations". `--import-realm` only imports a realm that does not exist yet: after
-changing `keycloak/rfi-realm.json` recreate the container (`docker compose rm -sf keycloak && docker compose up -d keycloak`).
-Backend service-account client: `rfi-portal-backend` (dev secret `REDACTED-SECRET`).
+No password, TOTP secret or client secret is committed. `scripts/gen-env.sh` (bash, python3, openssl) generates them per
+install and never overwrites a value that already exists in `.env`. It also writes `keycloak/generated/rfi-realm.json`
+(the realm import file: `keycloak/rfi-realm.template.json` plus the generated secrets and the seeded users), and a local,
+untracked `DEFAULTS.md` that lists the generated accounts, the Keycloak admin console login and the authenticator secret.
+Realm `rfi` has one user per realm role: `sme`, `legal`, `vendor`, `admin`. `sme`, `legal` and `admin` also need a
+one-time code, see "Security & operations". `--import-realm` only imports a realm that does not exist yet: after
+re-running the generator with changed secrets recreate the container (`docker compose up -d --force-recreate keycloak`).
+The backend authenticates to Keycloak with the service-account client `rfi-portal-backend` (a generated secret in `.env`).
+To run the backend from Maven: `set -a; source .env; set +a` first (it needs `RFI_CRYPTO_KEY`, `KEYCLOAK_ADMIN_CLIENT_SECRET`
+and `DB_PASSWORD`, which is the `POSTGRES_PASSWORD` value), then `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`.
 
 ### Keycloak theme
 
@@ -79,7 +85,7 @@ another origin than the SPA, so the SPA's own toggle choice cannot be shared. No
 Editing: the directory is bind-mounted read-only into the container and `start-dev` disables theme caching, so a CSS edit
 shows on a browser reload. Changing `theme.properties` or `messages/` also needs only a reload in dev; changing the realm
 JSON (e.g. `loginTheme`) needs the container recreated: `docker compose -p rfi-portal --profile app up -d --force-recreate keycloak`
-(re-imports the realm from `keycloak/rfi-realm.json`; seeded users return, users created since are lost). Only the email
+(re-imports the realm from the generated `keycloak/generated/rfi-realm.json`; seeded users return, users created since are lost). Only the email
 templates are not themed (Keycloak's default emails are sent).
 
 ## Deploy to Docker Desktop
@@ -88,9 +94,9 @@ Runs the whole stack (Postgres, Keycloak, Mailpit, ClamAV, backend, frontend) in
 deployment, not production-ready** (see the end of this section).
 
 Prerequisites: Docker Desktop (Compose v2) with about 6 GB of memory available (ClamAV alone is limited to 3 GB), and
-`openssl` on the host for the script below. Free host ports: 5173, 8180, 8025, 1025, 5432, 3310. All published ports are bound to 127.0.0.1 only (reachable from this machine, not from the LAN): Mailpit and the Keycloak admin console (`REDACTED` / `REDACTED`) must never be exposed to a network.
+`openssl` on the host for the script below. Free host ports: 5173, 8180, 8025, 1025, 5432, 3310. All published ports are bound to 127.0.0.1 only (reachable from this machine, not from the LAN): Mailpit and the Keycloak admin console must never be exposed to a network.
 
-    scripts/gen-env.sh                                   # writes .env (gitignored): random RFI_CRYPTO_KEY and Postgres password
+    scripts/gen-env.sh                                   # adds the missing secrets to .env (gitignored), writes the realm import file and DEFAULTS.md
     docker compose -p rfi-portal --profile app up --build -d
 
 `docker compose up -d` without `--profile app` still starts only the infrastructure for local development.
@@ -98,15 +104,14 @@ Prerequisites: Docker Desktop (Compose v2) with about 6 GB of memory available (
 | What | URL / port |
 | --- | --- |
 | The app (SPA + `/api/` proxied to the backend, same origin; 127.0.0.1 only) | http://localhost:5173 |
-| Keycloak (admin console `REDACTED` / `REDACTED`; realm `rfi`; 127.0.0.1 only) | http://localhost:8180 |
+| Keycloak (admin console login in `DEFAULTS.md`; realm `rfi`; 127.0.0.1 only) | http://localhost:8180 |
 | Mailpit web UI / SMTP (127.0.0.1 only) | http://localhost:8025 / 1025 |
 | Postgres (127.0.0.1 only) | 5432 |
 | ClamAV (127.0.0.1 only) | 3310 |
 | Backend API | not published; reachable only through http://localhost:5173/api/ |
 
-Seeded users (password `REDACTED`): `vendor`, `sme`, `legal`, `admin`. `sme`, `legal` and `admin` also need a TOTP code
-(**dev-only** public secret, base32 `REDACTED-SECRET`): add it to an authenticator app, or run
-`oathtool --totp -b REDACTED-SECRET`.
+Seeded users: `vendor`, `sme`, `legal`, `admin` (generated password and authenticator secret: see your local, untracked
+`DEFAULTS.md`, created by `scripts/gen-env.sh`). `sme`, `legal` and `admin` also need a TOTP code; `vendor` does not.
 
 Rate limiting: nginx overwrites `X-Forwarded-For` with the connecting address (client-supplied values are never
 forwarded) and the backend trusts forwarded headers only from the Docker bridge range (`RFI_TRUSTED_PROXIES`, default
@@ -141,15 +146,15 @@ Stop and clean up:
 
 Troubleshooting:
 - `backend` stays "starting"/not created: ClamAV or Keycloak is not healthy yet; `docker compose -p rfi-portal logs clamav keycloak`.
-- Backend exits with a missing crypto key or Keycloak secret: run `scripts/gen-env.sh` (it keeps an existing `.env`).
+- Backend exits with a missing crypto key or Keycloak secret, or `docker compose` says a variable is required: run `scripts/gen-env.sh` (it only adds missing values to an existing `.env`).
 - Postgres auth fails after regenerating `.env`: the database volume keeps the old password; use `down -v` or restore the old `.env`.
 - Login redirects fail: open the app as `http://localhost:5173` (the realm only allows that origin), not `127.0.0.1`.
-- Changed `keycloak/rfi-realm.json`: `docker compose -p rfi-portal rm -sf keycloak`, then `up -d keycloak` (the import only runs for a missing realm; `down -v` for a clean slate).
+- Changed `keycloak/rfi-realm.template.json` or the generated secrets: run `scripts/gen-env.sh`, then `docker compose -p rfi-portal --profile app up -d --force-recreate keycloak backend` (Keycloak keeps its realm in the container, so a recreate re-imports it).
 - 401 from `/api/` with a valid login: check `docker compose -p rfi-portal logs backend` and that `KEYCLOAK_ISSUER_URI` matches the token `iss` exactly.
 - Uploads return 503: ClamAV is not ready yet.
 
-Not production-ready: seeded users with a known password, plain http, a public dev TOTP secret, the fixed
-`REDACTED-SECRET`, `start-dev` Keycloak with an embedded realm of seeds, and the application connecting to Postgres as
+Not production-ready: seeded users with a shared generated password, plain http, a shared seeded TOTP secret, secrets in a
+local `.env`, `start-dev` Keycloak with an embedded realm of seeds, and the application connecting to Postgres as
 the database owner. A production deployment needs TLS everywhere, secrets from an external secret store, a proper
 Keycloak hostname configuration (`start`, not `start-dev`) and a realm without seeded users or secrets, a non-owner
 database role for the application (migrations under a separate role), a real SMTP provider instead of Mailpit, and
@@ -193,12 +198,12 @@ Playwright (chromium only) drives the **deployed** stack through real browsers: 
 Prerequisites: the full stack is running (`docker compose --profile app up -d`: SPA on :5173, Keycloak :8180, Mailpit :8025, ClamAV, backend), and the local env file exists:
 
     cd frontend
-    cp e2e/.env.example e2e/.env.local   # gitignored; fill in the seeded dev password and the TOTP secret of your deployment
+    ../scripts/gen-env.sh                # writes the gitignored e2e/.env.local (seed password, TOTP secret, URLs)
     npm install
     npm run e2e:install                  # downloads chromium (binaries are not committed)
     npm run e2e                          # whole suite; about 2 to 3 minutes (the deadline auto-close scenario waits for the 60 s backend job)
 
-The seeded password and the TOTP secret are read only from `frontend/e2e/.env.local` (or real environment variables); the config fails with a clear message when one is missing. Passwords of users the tests create are random per run.
+The seeded password and the TOTP secret are read only from `frontend/e2e/.env.local` (written by `scripts/gen-env.sh`) or real environment variables; the config fails with a clear message when one is missing. Passwords of users the tests create are random per run.
 
 Scenarios: A public page and theme (`public.spec.ts`), B to G one serial vendor/RFI lifecycle (`lifecycle.spec.ts`: self-registration via the Mailpit link, vetting uploads and Legal qualification, authoring/return/approval/publish, response draft/submit/export/revise/withdraw, clarification and addendum, deadline auto-close), H admin (`admin.spec.ts`), I security checks (`security.spec.ts`). Any CSP violation or unhandled page error fails a test.
 
@@ -222,11 +227,11 @@ requiring its own role and the absence of the earlier ones, so a user with sever
 New internal users created by an admin (Users page) get the required actions `VERIFY_EMAIL`, `UPDATE_PASSWORD` and
 `CONFIGURE_TOTP`, so they enrol an authenticator at first login.
 
-**DEV ONLY:** the seeded `sme`, `legal` and `admin` users carry a pre-provisioned TOTP credential with a fixed, public
-secret. Base32 secret for an authenticator app: `REDACTED-SECRET` (the raw secret stored in the realm is
-`REDACTED-SECRET`). Generate a code with
-any TOTP tool, for example `oathtool --totp -b REDACTED-SECRET`. Never import this realm file into a real
-environment: build a production realm without seeded users or credentials.
+**DEV ONLY:** the seeded `sme`, `legal` and `admin` users carry a pre-provisioned TOTP credential with one random secret
+per install (generated by `scripts/gen-env.sh`; the base32 secret, `otpauth://` URIs and, when `qrencode` or the python
+`qrcode` module is available, QR codes are in your local `DEFAULTS.md` and `local-defaults/`). Add it to an authenticator
+app or generate codes with any TOTP tool such as `oathtool`. `vendor` has no authenticator. Never import the generated
+realm file into a real environment: build a production realm without seeded users or credentials.
 
 ### Sessions, tokens, passwords
 
@@ -238,10 +243,8 @@ flow. As a second line of defence the API only accepts access tokens whose `azp`
 (env `RFI_ALLOWED_AZP`, default `rfi-portal-spa`); tokens of `admin-cli`, service accounts or any other client are rejected.
 
 Access token 5 min, SSO session idle 30 min, SSO session maximum 10 h. Brute-force detection is on (5 failures, then a
-wait that grows by 60 s per failure up to 15 min). Realm password policy: `length(12) and notUsername`. The dev seed
-password `REDACTED` does not satisfy it: the seed users are imported with a pre-computed hash (Keycloak applies the
-policy to plain-text import passwords and would refuse to import), so they work, but anyone who changes a password
-must choose one of at least 12 characters. `sslRequired` is `none` in the dev realm; production must use `external` (or
+wait that grows by 60 s per failure up to 15 min). Realm password policy: `length(12) and notUsername`. The generated seed
+password (20 random characters) satisfies it and is imported as a plain-text credential, which Keycloak hashes on import. `sslRequired` is `none` in the dev realm; production must use `external` (or
 `all`) and terminate TLS in front of Keycloak and the API, which is a deployment concern.
 
 ### Security headers and CORS

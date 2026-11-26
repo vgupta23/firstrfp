@@ -9,7 +9,7 @@ rfi-portal/
   README.md                 product intro, quick start, deployment and operations notes
   docker-compose.yml        Postgres, Keycloak, Mailpit, ClamAV (+ backend, frontend with profile app)
   .env.example              template for .env (variable names; scripts/gen-env.sh writes the real one)
-  scripts/gen-env.sh        writes .env with fresh random values
+  scripts/gen-env.sh        adds missing secrets to .env, writes the realm import file, e2e env and DEFAULTS.md
   backend/                  Spring Boot 3.5 / Java 21 API
     src/main/java/com/rfiportal/
       admin/ audit/ bank/ common/ files/ keycloak/ notify/ qa/ response/ retention/ rfi/ security/ user/ vendor/
@@ -21,7 +21,7 @@ rfi-portal/
     e2e/                    Playwright end-to-end tests
     nginx.conf, security-headers.inc, Dockerfile
   keycloak/
-    rfi-realm.json          realm import (roles, clients, MFA flow, dev seed users)
+    rfi-realm.template.json realm structure (roles, clients, MFA flow); generated/ (gitignored) holds the import file with the seeded users
     themes/firstrfp/        login theme
   docs/                     this documentation, diagrams/, ui-preview/ screenshots, superpowers/ design history
 ```
@@ -62,11 +62,11 @@ are in your local, untracked `DEFAULTS.md`. Full container deployment: see the R
 | Suite | Command | Notes |
 | --- | --- | --- |
 | Backend (default) | `cd backend && ./mvnw test` | Needs Docker (Testcontainers Postgres 16). Tests tagged `keycloak` and `slow` are excluded by `test.excluded.groups`. |
-| Backend, real Keycloak | `./mvnw test -Dtest.excluded.groups=none -Dgroups=keycloak` | Needs `docker compose up -d keycloak mailpit`. |
+| Backend, real Keycloak | `set -a; source ../.env; set +a; ./mvnw test -Dtest.excluded.groups=none -Dgroups=keycloak -Dtest='*IT'` | Needs `scripts/gen-env.sh` (writes the `KC_IT_*` values to `.env`) and `docker compose up -d keycloak mailpit`. Skipped with a message when `KC_IT_*` is not set. |
 | Backend, real ClamAV (EICAR) | `./mvnw test -Dtest.excluded.groups=keycloak -Dgroups=slow` | Pulls the ClamAV image and waits for signature download (minutes). |
 | Frontend unit | `cd frontend && npm test` | Vitest + Testing Library. If the machine struggles, run `npx vitest run --maxWorkers=1`. |
 | Frontend types and build | `npm run typecheck && npm run build` | |
-| End-to-end | see README "End-to-end tests" (`npm run e2e`) | Playwright against the deployed stack. |
+| End-to-end | see README "End-to-end tests" (`npm run e2e`) | Playwright against the deployed stack; secrets come from `frontend/e2e/.env.local`, written by `scripts/gen-env.sh`. |
 
 ## Conventions enforced in review
 
@@ -123,13 +123,13 @@ Render a diagram with `mmdc -i docs/diagrams/src/<name>.mmd -o docs/diagrams/<na
 ## Troubleshooting
 
 - **Backend does not start / stays "starting":** ClamAV or Keycloak is not healthy yet (`docker compose -p rfi-portal logs clamav keycloak`).
-- **Missing crypto key or Keycloak secret at startup:** run `scripts/gen-env.sh` for containers, or use the `dev` profile locally.
+- **Missing crypto key or Keycloak secret at startup:** run `scripts/gen-env.sh`; for a local `spring-boot:run` also `set -a; source .env; set +a` (and `export DB_PASSWORD=$POSTGRES_PASSWORD`).
 - **Backend refuses to start with scanning disabled:** `RFI_CLAMAV_ENABLED=false` needs profile `dev` or `test`, or `RFI_CLAMAV_ALLOW_DISABLED=true`.
 - **Uploads return 503:** the scanner is unreachable or still downloading signatures; wait for ClamAV to be healthy.
 - **Postgres authentication fails after regenerating `.env`:** the volume keeps the old password; restore the old `.env` or `docker compose down -v`.
 - **Login redirect fails:** use `http://localhost:5173`, not `127.0.0.1`.
 - **`401` from `/api/` with a valid login:** check backend logs and that `KEYCLOAK_ISSUER_URI` equals the token `iss` exactly; the SPA stops redirecting after one attempt per 30 s and shows an error.
-- **Changed `keycloak/rfi-realm.json` has no effect:** the import only runs for a missing realm; `docker compose -p rfi-portal rm -sf keycloak`, then `up -d keycloak`.
+- **Changed realm template or secrets have no effect:** run `scripts/gen-env.sh`, then recreate Keycloak (`docker compose -p rfi-portal --profile app up -d --force-recreate keycloak backend`); the import only runs for a realm that does not exist yet.
 - **Registration email does not arrive:** open Mailpit at http://localhost:8025; registration is asynchronous and the API always answers `202`, so check the backend log for the reason.
 - **Registration returns 429:** at most 5 per hour per IP; restart the backend to reset the in-memory limiter (in Docker Desktop all clients share one IP).
 - **Backend tests fail to start:** Docker must be running (Testcontainers).

@@ -37,4 +37,11 @@ hits=$(grep -rInE --exclude-dir=superpowers --exclude='*.png' --exclude=verify-d
   -e 'secret[[:space:]]*[:=][[:space:]]*[^[:space:]]{8,}' -e '[A-Z2-7]{24,}' docs || true)
 [ -z "$hits" ] || { err "secret-looking strings:"; echo "$hits"; }
 
+# 5. forbidden dev-default literals anywhere in the tracked docs (built from fragments so this file does not contain them)
+forbidden=("dev-""backend""-secret" "rfiDev""Totp""Secret" "OJTGSRDF""OZKG65DQ""KNSWG4TF""OQYDAMBR" "KEYCLOAK_ADMIN""_PASSWORD: ""admin" "admin""/""admin")
+for lit in "${forbidden[@]}"; do
+  hits=$(grep -rIlF -e "$lit" docs README.md frontend/e2e 2>/dev/null || true)
+  [ -z "$hits" ] || { err "forbidden literal in: $hits"; }
+done
+
 [ $fail -eq 0 ] && echo "docs OK" || exit 1

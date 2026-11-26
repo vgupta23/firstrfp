@@ -8,11 +8,11 @@ see your local, untracked `DEFAULTS.md`. See also [development.md](development.m
 | Source | Used for |
 | --- | --- |
 | `backend/src/main/resources/application.yml` | All backend properties with defaults and environment overrides (`${ENV:default}`). |
-| `backend/src/main/resources/application-dev.yml` | Spring profile `dev`: supplies a dev-only crypto key and the dev realm's service-account secret so `./mvnw spring-boot:run` works. Never activate it outside a developer machine. |
+| `backend/src/main/resources/application-dev.yml` | Spring profile `dev`: contains no secrets. `RFI_CRYPTO_KEY`, `KEYCLOAK_ADMIN_CLIENT_SECRET` and `DB_PASSWORD` must come from the environment: `set -a; source .env; set +a` (`DB_PASSWORD` equals `POSTGRES_PASSWORD`; add `export DB_PASSWORD=$POSTGRES_PASSWORD`) before `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`. Never activate it outside a developer machine. |
 | `docker-compose.yml` `environment:` | Container values for `backend`, `keycloak`, `postgres`, `clamav`. |
-| `.env` (gitignored, written by `scripts/gen-env.sh`; template `.env.example`) | Compose substitution: `POSTGRES_PASSWORD`, `RFI_CRYPTO_KEY`, `KEYCLOAK_ADMIN_CLIENT_SECRET`, `VITE_SURVEYJS_LICENSE_KEY`. Optionally `RFI_TRUSTED_PROXIES`. |
+| `.env` (gitignored, written by `scripts/gen-env.sh`; template `.env.example`) | Compose substitution (all required except the last two): `POSTGRES_PASSWORD`, `RFI_CRYPTO_KEY`, `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_ADMIN_CLIENT_SECRET`; used by the generator for the realm seed and the tests: `RFI_SEED_PASSWORD`, `RFI_SEED_TOTP_RAW`, `RFI_SEED_TOTP_BASE32`, `KC_IT_*`; optional: `VITE_SURVEYJS_LICENSE_KEY`, `RFI_TRUSTED_PROXIES`. `scripts/gen-env.sh` only adds missing keys and never overwrites existing ones (`--rotate` regenerates all but the database password and crypto key). |
 | `frontend/.env.example` / build args | Build-time `VITE_*` values baked into the SPA. |
-| `keycloak/rfi-realm.json` | Realm imported on first start. |
+| `keycloak/rfi-realm.template.json` | Realm structure (no users, placeholder for the backend client secret). `scripts/gen-env.sh` turns it into the gitignored `keycloak/generated/rfi-realm.json` (secrets plus the seeded accounts), which Keycloak imports on first start. |
 
 ## Backend properties
 
@@ -90,7 +90,7 @@ Baked into the bundle at build time (rebuild the image after changing). Defaults
 | `VITE_API_URL` | empty (same origin) | API base; empty relies on the Vite dev proxy or nginx `/api/`. |
 | `VITE_SURVEYJS_LICENSE_KEY` | empty (trial mode) | SurveyJS license key. |
 
-## Keycloak realm (`keycloak/rfi-realm.json`)
+## Keycloak realm (`keycloak/rfi-realm.template.json`)
 
 | Setting | Value |
 | --- | --- |
@@ -109,15 +109,15 @@ Baked into the bundle at build time (rebuild the image after changing). Defaults
 | Client `rfi-portal-backend` | confidential service account (client-secret authentication); realm-management roles `manage-users`, `view-users`, `view-realm` |
 | Client `admin-cli` | direct grants off, standard flow off (also blocked by the backend's `azp` check) |
 
-`--import-realm` only imports a realm that does not exist yet; after editing the file recreate the Keycloak container.
-The file seeds dev users and credentials: never import it into a real environment.
+`--import-realm` only imports a realm that does not exist yet; after editing the template or the secrets run `scripts/gen-env.sh` and recreate the Keycloak container.
+The generated file seeds dev users and credentials: never import it into a real environment.
 
 ## Dev versus container configuration
 
 | Aspect | Local dev (host processes) | Container (`--profile app`) |
 | --- | --- | --- |
-| Backend start | `SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run` | image from `backend/Dockerfile`, env from compose |
-| Secrets | profile `dev` supplies dev-only values | from `.env` via compose |
+| Backend start | `set -a; source .env; set +a`, then `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` | image from `backend/Dockerfile`, env from compose |
+| Secrets | from `.env` (sourced into the shell) | from `.env` via compose |
 | Keycloak URL for tokens and admin API | `http://localhost:8180` for both | issuer `http://localhost:8180/...`, JWKS and admin API `http://keycloak:8080` |
 | Frontend | `npm run dev` on 5173, `/api` proxied to `localhost:8080` | nginx on 5173 (host) serving the build, `/api/` proxied to `backend:8080` |
 | Postgres, SMTP, ClamAV hosts | `localhost` defaults | service names `postgres`, `mailpit`, `clamav` |
