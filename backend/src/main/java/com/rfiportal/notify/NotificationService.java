@@ -2,7 +2,7 @@ package com.rfiportal.notify;
 
 import com.rfiportal.keycloak.KeycloakAdminClient;
 import com.rfiportal.notify.DomainEvents.DeadlineReminders;
-import com.rfiportal.notify.DomainEvents.ResponseReceived;
+import com.rfiportal.notify.DomainEvents.ResponseSubmitted;
 import com.rfiportal.notify.DomainEvents.RfiApproved;
 import com.rfiportal.notify.DomainEvents.RfiClosed;
 import com.rfiportal.notify.DomainEvents.RfiPublished;
@@ -22,6 +22,7 @@ import com.rfiportal.vendor.VendorRepository;
 import jakarta.annotation.PreDestroy;
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -160,9 +161,23 @@ public class NotificationService {
         });
     }
 
+    /**
+     * Every submit confirms to the vendor (with the stored submission time); only the first submission also tells
+     * the RFI creator, so a re-submit never spams the SME.
+     */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void on(ResponseReceived e) {
-        dispatch("ResponseReceived", e.rfiId(), () -> forRfi(e.rfiId(), EmailTemplates::responseReceived, this::creatorEmail));
+    public void on(ResponseSubmitted e) {
+        dispatch("ResponseSubmitted", e.rfiId(), () -> {
+            Rfi rfi = rfis.findById(e.rfiId()).orElseThrow(() -> new IllegalStateException("RFI not found"));
+            Instant at = jdbc.queryForObject("select submitted_at from rfi_responses where rfi_id = ? and vendor_id = ?",
+                    java.sql.Timestamp.class, e.rfiId(), e.vendorId()).toInstant();
+            RfiRef ref = new RfiRef(rfi.getId(), rfi.getRfiNumber(), rfi.getTitle(), null);
+            return new Outgoing(EmailTemplates.responseConfirmation(ref, at, baseUrl), vendorUserEmails(List.of(e.vendorId())));
+        });
+        if (e.firstSubmission()) {
+            dispatch("ResponseReceived", e.rfiId(),
+                    () -> forRfi(e.rfiId(), EmailTemplates::responseReceived, this::creatorEmail));
+        }
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

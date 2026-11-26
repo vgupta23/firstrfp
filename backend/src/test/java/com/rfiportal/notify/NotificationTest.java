@@ -139,17 +139,18 @@ class NotificationTest extends WorkflowTestSupport {
     }
 
     @Test
-    void responseReceived_emailsSme_onlyFirstSubmission() throws Exception {
+    void responseSubmitted_confirmsToVendorEveryTime_andEmailsSmeOnlyOnFirstSubmission() throws Exception {
         TestVendor v = newVendor("sub-n-v-" + UUID.randomUUID(), "QUALIFIED");
         UUID id = approved();
         act(id, "publish", sme()).andExpect(status().isOk());
         mail.reset();
         saveResponse(id, v);
-        assertThat(mail.recipients()).containsExactly(creatorEmail());
-        assertThat(mail.sent().get(0).getText()).contains("/rfis/" + id).doesNotContain(email(v));
+        assertThat(mail.recipients()).containsExactlyInAnyOrder(creatorEmail(), email(v));
+        assertThat(mail.sentTo(creatorEmail()).get(0).getText()).contains("/rfis/" + id).doesNotContain(email(v));
+        assertThat(mail.sentTo(email(v)).get(0).getSubject()).isEqualTo("[RFI Portal] Response received for " + rfiNumber(id));
         mail.reset();
-        saveResponse(id, v); // an update is not a new response
-        assertThat(mail.sent()).isEmpty();
+        saveResponse(id, v); // a re-submit confirms again but is not a new response for the SME
+        assertThat(mail.recipients()).containsExactly(email(v));
     }
 
     @Test
@@ -256,6 +257,9 @@ class NotificationTest extends WorkflowTestSupport {
         mvc.perform(put("/api/vendor/rfis/" + rfiId + "/response").with(v.caller())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of("answersJson", "{\"q1\":\"hello\"}"))))
+                .andExpect(status().isOk());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/api/vendor/rfis/" + rfiId + "/response/submit").with(v.caller()))
                 .andExpect(status().isOk());
     }
 }

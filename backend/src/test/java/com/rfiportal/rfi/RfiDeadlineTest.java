@@ -328,10 +328,13 @@ class RfiDeadlineTest extends WorkflowTestSupport {
         TestVendor done = qualified();
         TestVendor waiting = qualified();
         TestVendor draftOnly = qualified();
+        TestVendor withdrawn = qualified();
         TestVendor registered = newVendor("sub-dl-r-" + UUID.randomUUID(), "REGISTERED");
         TestVendor rejected = newVendor("sub-dl-x-" + UUID.randomUUID(), "REJECTED");
-        jdbc.update("insert into rfi_responses (id, rfi_id, vendor_id, status, submitted_at) values (?,?,?,'SUBMITTED', now())",
-                UUID.randomUUID(), id, done.vendorId());
+        jdbc.update("insert into rfi_responses (id, rfi_id, vendor_id, status, submitted_at, draft_json, submitted_json) "
+                + "values (?,?,?,'SUBMITTED', now(), '{}', '{}')", UUID.randomUUID(), id, done.vendorId());
+        jdbc.update("insert into rfi_responses (id, rfi_id, vendor_id, status, submitted_at, draft_json, submitted_json) "
+                + "values (?,?,?,'WITHDRAWN', now(), '{}', '{}')", UUID.randomUUID(), id, withdrawn.vendorId());
         jdbc.update("insert into rfi_responses (id, rfi_id, vendor_id, status) values (?,?,?,'DRAFT')",
                 UUID.randomUUID(), id, draftOnly.vendorId());
         mail.reset();
@@ -342,6 +345,7 @@ class RfiDeadlineTest extends WorkflowTestSupport {
         assertThat(remindersFor(id, rejected.vendorId(), "3D")).isZero();
         assertThat(remindersFor(id, waiting.vendorId(), "3D")).isEqualTo(1);
         assertThat(remindersFor(id, draftOnly.vendorId(), "3D")).isEqualTo(1);
+        assertThat(remindersFor(id, withdrawn.vendorId(), "3D")).as("a withdrawn response is not a response").isEqualTo(1);
         assertThat(mail.recipients()).contains(email(waiting), email(draftOnly))
                 .doesNotContain(email(done), email(registered), email(rejected));
     }

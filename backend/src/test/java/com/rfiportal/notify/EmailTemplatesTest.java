@@ -21,7 +21,8 @@ class EmailTemplatesTest {
         for (Email e : new Email[] {
                 EmailTemplates.submitted(rfi("T", null), BASE), EmailTemplates.approved(rfi("T", null), BASE),
                 EmailTemplates.returned(rfi("T", "c"), BASE), EmailTemplates.published(rfi("T", null), BASE),
-                EmailTemplates.closed(rfi("T", null), BASE), EmailTemplates.responseReceived(rfi("T", null), BASE)}) {
+                EmailTemplates.closed(rfi("T", null), BASE), EmailTemplates.responseReceived(rfi("T", null), BASE),
+                EmailTemplates.responseConfirmation(rfi("T", null), java.time.Instant.parse("2026-11-25T10:15:30Z"), BASE)}) {
             assertThat(e.subject()).startsWith("[RFI Portal] ").contains("RFI-2026-0007");
             assertThat(e.body()).contains("RFI-2026-0007").contains("T");
         }
@@ -34,6 +35,14 @@ class EmailTemplatesTest {
         assertThat(EmailTemplates.responseReceived(rfi("T", null), BASE).body()).contains(BASE + "/rfis/" + id);
         assertThat(EmailTemplates.published(rfi("T", null), BASE).body()).contains(BASE + "/vendor/rfis/" + id);
         assertThat(EmailTemplates.closed(rfi("T", null), BASE).body()).contains(BASE + "/vendor/rfis/" + id);
+    }
+
+    @Test
+    void responseConfirmation_hasSubjectTimestampAndResponseLink() {
+        Email e = EmailTemplates.responseConfirmation(rfi("T", null), java.time.Instant.parse("2026-11-25T10:15:30Z"), BASE);
+        assertThat(e.subject()).isEqualTo("[RFI Portal] Response received for RFI-2026-0007");
+        assertThat(e.body()).contains("RFI-2026-0007").contains("2026-11-25T10:15:30Z")
+                .contains(BASE + "/vendor/responses/" + id);
     }
 
     @Test

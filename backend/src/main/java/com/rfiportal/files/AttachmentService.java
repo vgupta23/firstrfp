@@ -145,9 +145,10 @@ public class AttachmentService {
             Attachment a = attachments.findByIdAndOwnerTypeAndOwnerId(fileId, AttachmentOwner.RESPONSE, rfiId)
                     .filter(x -> x.getUploadedBy().equals(me.userId()))
                     .orElseThrow(AttachmentService::attachmentNotFound);
+            String needle = "attachment:" + fileId.toString().toLowerCase(java.util.Locale.ROOT);
+            // "saved response" means the draft answers OR the submitted answers
             boolean referenced = responses.findByRfiIdAndVendorId(rfiId, vendor.getId())
-                    .map(r -> r.getAnswersJson().toLowerCase(java.util.Locale.ROOT)
-                            .contains("attachment:" + fileId.toString().toLowerCase(java.util.Locale.ROOT)))
+                    .map(r -> mentions(r.getDraftJson(), needle) || mentions(r.getSubmittedJson(), needle))
                     .orElse(false);
             if (referenced) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -185,7 +186,8 @@ public class AttachmentService {
     private boolean canRead(CurrentUser me, Attachment a) {
         return switch (a.getOwnerType()) {
             case RFI -> isStaff(me) || rfis.findById(a.getOwnerId()).map(r -> vendorMaySeeRfiFiles(me, r)).orElse(false);
-            case RESPONSE -> isStaff(me) || (me.has("vendor_role") && a.getUploadedBy().equals(me.userId()));
+            case RESPONSE -> (isStaff(me) && responses.submittedAnswersReference(a.getOwnerId(), a.getId().toString()))
+                    || (me.has("vendor_role") && a.getUploadedBy().equals(me.userId()));
             case ADDENDUM -> isStaff(me);
         };
     }
@@ -258,6 +260,10 @@ public class AttachmentService {
         if (rfi.getCloseAt() == null || !rfi.getCloseAt().isAfter(clock.instant())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This RFI is closed");
         }
+    }
+
+    private static boolean mentions(String json, String needle) {
+        return json != null && json.toLowerCase(java.util.Locale.ROOT).contains(needle);
     }
 
     private static ResponseStatusException bad(String msg) {

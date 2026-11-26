@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -442,6 +443,14 @@ class AttachmentTest extends WorkflowTestSupport {
                 .startsWith("attachments/RESPONSE/" + rfi + "/");
 
         mvc.perform(get("/api/attachments/" + file).with(a.caller())).andExpect(status().isOk());
+        // staff may open a response file only once a SUBMITTED answer refers to it (never via a draft)
+        for (RequestPostProcessor staff : List.of(sme(), legal())) {
+            mvc.perform(get("/api/attachments/" + file).with(staff)).andExpect(status().isNotFound());
+        }
+        saveResponse(rfi, a.caller(), "{\"q1\":[{\"name\":\"a.pdf\",\"content\":\"attachment:" + file + "\"}]}")
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/attachments/" + file).with(sme())).andExpect(status().isNotFound());
+        mvc.perform(post("/api/vendor/rfis/" + rfi + "/response/submit").with(a.caller())).andExpect(status().isOk());
         for (RequestPostProcessor staff : List.of(sme(), otherSme(), legal(), admin())) {
             byte[] got = mvc.perform(get("/api/attachments/" + file).with(staff)).andExpect(status().isOk())
                     .andExpect(header().string("X-Content-Type-Options", "nosniff")).andReturn().getResponse()
@@ -535,7 +544,7 @@ class AttachmentTest extends WorkflowTestSupport {
         // one good and one foreign reference in the same save still fails; nothing is changed
         saveResponse(rfi, a.caller(), "{\"q1\":[{\"content\":\"attachment:" + mine + "\"},{\"content\":\"attachment:"
                 + theirs.toString().toUpperCase() + "\"}]}").andExpect(status().isBadRequest());
-        String stored = jdbc.queryForObject("select answers::text from rfi_responses where rfi_id = ?", String.class, rfi);
+        String stored = jdbc.queryForObject("select draft_json::text from rfi_responses where rfi_id = ?", String.class, rfi);
         assertThat(stored).contains(mine.toString()).doesNotContain(theirs.toString());
         // plain text that merely resembles a reference but is no uuid is just text
         saveResponse(rfi, a.caller(), "{\"q1\":\"see attachment:notes\"}").andExpect(status().isOk());

@@ -2,6 +2,7 @@ package com.rfiportal.response;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -48,15 +49,18 @@ class ResponseTest extends WorkflowTestSupport {
     }
 
     @Test
-    void qualifiedVendor_submits_thenUpdates_keepsOneRow() throws Exception {
+    void qualifiedVendor_savesDraft_thenUpdates_keepsOneRow() throws Exception {
         UUID rfi = publishedRfi();
         TestVendor v = qualified();
 
         JsonNode first = body(save(rfi, v.caller(), ANSWERS).andExpect(status().isOk()));
         assertThat(first.fieldNames()).toIterable()
-                .containsExactlyInAnyOrder("id", "rfiId", "versionId", "answersJson", "submittedAt", "updatedAt");
+                .containsExactlyInAnyOrder("id", "rfiId", "versionId", "draftJson", "submittedJson", "status", "submittedAt", "updatedAt",
+                        "hasUnsubmittedChanges");
+        assertThat(first.get("status").asText()).isEqualTo("DRAFT");
+        assertThat(first.get("submittedAt").isNull()).isTrue();
         UUID id = UUID.fromString(first.get("id").asText());
-        assertThat(json.readTree(first.get("answersJson").asText())).isEqualTo(json.readTree(ANSWERS));
+        assertThat(json.readTree(first.get("draftJson").asText())).isEqualTo(json.readTree(ANSWERS));
 
         JsonNode second = body(save(rfi, v.caller(), "{\"q1\":\"changed\"}").andExpect(status().isOk()));
         assertThat(second.get("id").asText()).isEqualTo(id.toString());
@@ -66,8 +70,8 @@ class ResponseTest extends WorkflowTestSupport {
 
         JsonNode own = body(mvc.perform(get("/api/vendor/rfis/" + rfi + "/response").with(v.caller()))
                 .andExpect(status().isOk()));
-        assertThat(own.get("answersJson").asText()).contains("changed");
-        assertThat(audits(id, "RESPONSE_SUBMITTED")).isEqualTo(1);
+        assertThat(own.get("draftJson").asText()).contains("changed");
+        assertThat(audits(id, "RESPONSE_DRAFT_SAVED")).isEqualTo(1);
         assertThat(audits(id, "RESPONSE_UPDATED")).isEqualTo(1);
     }
 
@@ -162,7 +166,8 @@ class ResponseTest extends WorkflowTestSupport {
         JsonNode list = body(mvc.perform(get("/api/vendor/responses").with(a.caller())).andExpect(status().isOk()));
         assertThat(list).hasSize(2);
         assertThat(list.get(0).fieldNames()).toIterable()
-                .containsExactlyInAnyOrder("rfiId", "rfiNumber", "title", "rfiStatus", "updatedAt");
+                .containsExactlyInAnyOrder("rfiId", "rfiNumber", "title", "rfiStatus", "status", "submittedAt", "updatedAt");
+        assertThat(list.get(0).get("status").asText()).isEqualTo("DRAFT");
         List<String> ids = new ArrayList<>();
         list.forEach(n -> ids.add(n.get("rfiId").asText()));
         assertThat(ids).containsExactly(r2.toString(), r1.toString()); // newest first
@@ -176,18 +181,21 @@ class ResponseTest extends WorkflowTestSupport {
     }
 
     @Test
-    void smeAndLegal_seeAllResponses() throws Exception {
+    void smeAndLegal_seeAllSubmittedResponses() throws Exception {
         UUID rfi = publishedRfi();
         TestVendor a = qualified();
         TestVendor b = qualified();
         save(rfi, a.caller(), "{\"q1\":\"from-a\"}").andExpect(status().isOk());
         save(rfi, b.caller(), "{\"q1\":\"from-b\"}").andExpect(status().isOk());
+        for (TestVendor v : List.of(a, b)) {
+            mvc.perform(post("/api/vendor/rfis/" + rfi + "/response/submit").with(v.caller())).andExpect(status().isOk());
+        }
         for (RequestPostProcessor who : List.of(sme(), otherSme(), legal(), admin())) {
             JsonNode list = body(mvc.perform(get("/api/rfis/" + rfi + "/responses").with(who))
                     .andExpect(status().isOk()));
             assertThat(list).hasSize(2);
             assertThat(list.get(0).fieldNames()).toIterable().containsExactlyInAnyOrder(
-                    "id", "rfiId", "vendorId", "vendorName", "versionId", "answersJson", "submittedAt", "updatedAt");
+                    "id", "rfiId", "vendorId", "vendorName", "versionId", "submittedJson", "submittedAt", "updatedAt");
             assertThat(list.toString()).contains("from-a", "from-b", "Co sub-resp-");
         }
         mvc.perform(get("/api/rfis/" + UUID.randomUUID() + "/responses").with(sme())).andExpect(status().isNotFound());
@@ -245,7 +253,7 @@ class ResponseTest extends WorkflowTestSupport {
         }
         assertThat(rows(rfi)).isEqualTo(1);
         UUID id = jdbc.queryForObject("select id from rfi_responses where rfi_id = ?", UUID.class, rfi);
-        assertThat(audits(id, "RESPONSE_SUBMITTED")).isEqualTo(1);
+        assertThat(audits(id, "RESPONSE_DRAFT_SAVED")).isEqualTo(1);
         assertThat(audits(id, "RESPONSE_UPDATED")).isEqualTo(n - 1);
     }
 
@@ -266,7 +274,7 @@ class ResponseTest extends WorkflowTestSupport {
 
         JsonNode d = body(detail(rfi, v.caller()).andExpect(status().isOk()));
         assertThat(d.fieldNames()).toIterable().containsExactlyInAnyOrder("rfiId", "rfiNumber", "title", "rfiStatus",
-                "closeAt", "versionId", "versionNo", "surveyJson", "answersJson", "submittedAt", "updatedAt");
+                "closeAt", "versionId", "versionNo", "surveyJson", "answersJson", "status", "submittedAt", "updatedAt");
         assertThat(d.get("rfiStatus").asText()).isEqualTo("CLOSED");
         assertThat(d.get("versionId").asText()).isEqualTo(answered.toString());
         assertThat(d.get("surveyJson").asText()).isEqualTo(

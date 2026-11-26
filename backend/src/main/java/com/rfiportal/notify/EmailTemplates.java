@@ -38,6 +38,18 @@ public final class EmailTemplates {
 
     // ---- vendor-facing
 
+    /** Confirmation to the vendor on every submit; the timestamp is the exact UTC instant of the submission. */
+    public static Email responseConfirmation(RfiRef rfi, java.time.Instant submittedAt, String baseUrl) {
+        String subject = PREFIX + "Response received for " + headerSafe(rfi.number());
+        StringBuilder b = new StringBuilder();
+        b.append("RFI ").append(rfi.number()).append(" - ").append(rfi.title()).append("\n\n");
+        b.append("We received your response.\n\n");
+        b.append("Submitted: ").append(submittedAt).append(" (UTC)\n\n");
+        b.append("You can review it, and revise or withdraw it until the RFI closes:\n")
+                .append(base(baseUrl)).append("/vendor/responses/").append(rfi.id()).append("\n");
+        return new Email(subject, b.toString());
+    }
+
     public static Email published(RfiRef rfi, String baseUrl) {
         return rfiMail(rfi, "published and open for responses", "You are invited to respond.", vendorLink(rfi, baseUrl), null);
     }
