@@ -126,10 +126,11 @@ Render a diagram with `mmdc -i docs/diagrams/src/<name>.mmd -o docs/diagrams/<na
 - **Missing crypto key or Keycloak secret at startup:** run `scripts/gen-env.sh`; for a local `spring-boot:run` also `set -a; source .env; set +a` (and `export DB_PASSWORD=$POSTGRES_PASSWORD`).
 - **Backend refuses to start with scanning disabled:** `RFI_CLAMAV_ENABLED=false` needs profile `dev` or `test`, or `RFI_CLAMAV_ALLOW_DISABLED=true`.
 - **Uploads return 503:** the scanner is unreachable or still downloading signatures; wait for ClamAV to be healthy.
-- **Postgres authentication fails after regenerating `.env`:** the volume keeps the old password; restore the old `.env` or `docker compose down -v`.
+- **Postgres authentication fails after regenerating `.env`:** the volume keeps the old password; restore the old `.env` or `docker compose down -v` (which also deletes the Keycloak data, see below).
 - **Login redirect fails:** use `http://localhost:5173`, not `127.0.0.1`.
 - **`401` from `/api/` with a valid login:** check backend logs and that `KEYCLOAK_ISSUER_URI` equals the token `iss` exactly; the SPA stops redirecting after one attempt per 30 s and shows an error.
-- **Changed realm template or secrets have no effect:** run `scripts/gen-env.sh`, then recreate Keycloak (`docker compose -p rfi-portal --profile app up -d --force-recreate keycloak backend`); the import only runs for a realm that does not exist yet.
+- **Changed realm template or secrets have no effect:** Keycloak stores its data in the `keycloak` database of the Postgres container and imports the realm file only once. Run `scripts/gen-env.sh`, then `scripts/reset-keycloak.sh` (drops the Keycloak database and re-imports; users created since are lost), then recreate the backend if the client secret changed.
+- **Keycloak data survives `down`/`up` and `--force-recreate`:** it lives in the `pgdata` volume next to the portal database (separate database `keycloak`, role `keycloak`, created by the one-shot `keycloak-db-init` service). `down -v` deletes it.
 - **Registration email does not arrive:** open Mailpit at http://localhost:8025; registration is asynchronous and the API always answers `202`, so check the backend log for the reason.
 - **Registration returns 429:** at most 5 per hour per IP; restart the backend to reset the in-memory limiter (in Docker Desktop all clients share one IP).
 - **Backend tests fail to start:** Docker must be running (Testcontainers).

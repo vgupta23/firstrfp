@@ -254,10 +254,12 @@ All commands run in the `firstrfp` folder.
 | Start again | `docker compose -p rfi-portal --profile app start` | fast; ClamAV reuses its signature database; wait for `healthy` in `ps` |
 | See what runs | `docker compose -p rfi-portal --profile app ps` | |
 | Read logs | `docker compose -p rfi-portal --profile app logs -f backend` | replace `backend` with `keycloak`, `clamav`, `frontend`... |
-| Update to a newer version | `git pull` then `docker compose -p rfi-portal --profile app up --build -d` | rebuilds changed images and recreates changed containers; if `.env` or the realm template changed, also run `scripts/gen-env.sh` first and `docker compose -p rfi-portal --profile app up -d --force-recreate keycloak backend` |
-| Remove containers, keep data volumes | `docker compose -p rfi-portal --profile app down` | **Keycloak keeps its data inside the container**, so after `down` and `up` only the seeded accounts exist again; users you created in Keycloak (admin-created staff, registered vendors) are lost while the portal database still remembers them. Prefer `stop`/`start`. |
+| Update to a newer version | `git pull` then `docker compose -p rfi-portal --profile app up --build -d` | rebuilds changed images and recreates changed containers; if `.env` or the realm template changed, also run `scripts/gen-env.sh` first; a changed realm template or rotated secret is applied only by `scripts/reset-keycloak.sh` (see below) |
+| Remove containers, keep data volumes | `docker compose -p rfi-portal --profile app down` | Keeps all data, including Keycloak's users: Keycloak stores them in its own database (`keycloak`) inside the Postgres volume, so after `down` and `up` every account you created still exists. |
+| Back up | `docker compose -p rfi-portal exec -T postgres pg_dump -U rfi -Fc rfi > rfi.dump` and `docker compose -p rfi-portal exec -T postgres pg_dump -U rfi -Fc keycloak > keycloak.dump` | Both databases (portal data and Keycloak users) are needed for a complete backup; uploaded files are in the `uploads` volume. Keep the dumps and your `.env` private. Restore with `pg_restore` into an empty database of the same name. |
+| Re-import the Keycloak realm | `scripts/reset-keycloak.sh` | Needed only after changing `keycloak/rfi-realm.template.json` or running `scripts/gen-env.sh --rotate`: Keycloak imports the realm file once and then keeps its own data. **Deletes every Keycloak user created since the first start** (asks first; `--yes` skips the question). |
 
-**Reset to a blank install** (deletes ALL data: portal database, uploaded files, ClamAV signatures; accounts created in the tour disappear):
+**Reset to a blank install** (deletes ALL data: portal database, Keycloak users and settings (they live in the same Postgres volume), uploaded files, ClamAV signatures; accounts created in the tour disappear):
 
 ```bash
 docker compose -p rfi-portal --profile app down -v
@@ -271,7 +273,7 @@ rm -rf keycloak/generated local-defaults
 scripts/gen-env.sh
 ```
 
-Do not delete `.env` while the old data volumes still exist: the database password and the encryption key for stored tax IDs are baked into the data, which is why `scripts/gen-env.sh --rotate` changes the Keycloak admin password, the backend client secret and the seeded accounts' password and authenticator secret but deliberately **never** the database password or the encryption key. After `--rotate`, recreate Keycloak and the backend (`docker compose -p rfi-portal --profile app up -d --force-recreate keycloak backend`) so the realm is imported again.
+Do not delete `.env` while the old data volumes still exist: the database password and the encryption key for stored tax IDs are baked into the data, which is why `scripts/gen-env.sh --rotate` changes the Keycloak admin password, the backend client secret and the seeded accounts' password and authenticator secret but deliberately **never** the database password or the encryption key. Keycloak imports the realm only once and keeps its data in the database, so after `--rotate` run `scripts/reset-keycloak.sh` (this deletes users created in Keycloak since the first start) and recreate the backend (`docker compose -p rfi-portal --profile app up -d --force-recreate backend`) so both use the new secrets.
 
 **Uninstall completely:**
 
@@ -289,14 +291,14 @@ rm -rf firstrfp
 | --- | --- |
 | `Cannot connect to the Docker daemon` / `error during connect` | Docker is not running. Start Docker Desktop (or `sudo systemctl start docker` on Linux) and retry. |
 | `Bind for 0.0.0.0:5173 failed: port is already allocated` (or 8180, 8025, 1025, 5432, 3310) | Another program or container uses that port. Find it: macOS/Linux `lsof -i :5173`; Windows (PowerShell) `netstat -ano \| findstr :5173`; any OS `docker ps` shows containers publishing the port. Stop that program (a local Postgres on 5432 is the usual culprit) or another copy of this stack, then run the `up` command again. |
-| `required variable POSTGRES_PASSWORD is missing a value: run scripts/gen-env.sh to create .env` (or `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_ADMIN_CLIENT_SECRET`, `RFI_CRYPTO_KEY`) | The compose file refuses to start without the generated `.env`. Run `scripts/gen-env.sh` from the project folder, then repeat the command. |
+| `required variable POSTGRES_PASSWORD is missing a value: run scripts/gen-env.sh to create .env` (or `KEYCLOAK_DB_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_ADMIN_CLIENT_SECRET`, `RFI_CRYPTO_KEY`) | The compose file refuses to start without the generated `.env`. Run `scripts/gen-env.sh` from the project folder, then repeat the command. |
 | `missing prerequisite: python3` / `openssl` | Install it (step 2) and run the script again. |
 | `scripts/gen-env.sh: Permission denied`, `bad interpreter`, `\r: command not found` (Windows) | Run it with `bash scripts/gen-env.sh`. For Windows line endings, clone again inside WSL (the repository's `.gitattributes` keeps `*.sh` as LF) or run `sed -i 's/\r$//' scripts/gen-env.sh`. Use WSL, not PowerShell. |
 | `clamav` stays `starting` or becomes `unhealthy`; `backend` never starts; uploads fail with 503 | The first start downloads the virus signatures and can take several minutes (the check allows 6 minutes, then retries). Look at `docker compose -p rfi-portal logs clamav`: messages about downloading `main.cvd`/`daily.cvd` are normal. If it fails to download, check your internet or firewall; if it is killed, give Docker more memory (ClamAV is capped at 3 GB). Uploads return 503 until it is healthy (the backend refuses to accept unscanned files). |
-| `keycloak` unhealthy or the sign-in page does not load | Keycloak needs about a minute to boot (its health check waits 40 s first). Check `docker compose -p rfi-portal logs keycloak`. If you changed `.env` after the first start, recreate it: `docker compose -p rfi-portal --profile app up -d --force-recreate keycloak backend`. A missing `keycloak/generated/rfi-realm.json` means `scripts/gen-env.sh` has not been run. |
+| `keycloak` unhealthy or the sign-in page does not load | Keycloak needs about a minute to boot (its health check waits 40 s first). Check `docker compose -p rfi-portal logs keycloak`. If you changed `.env` after the first start, recreate it: `docker compose -p rfi-portal --profile app up -d --force-recreate keycloak backend` (a changed realm secret additionally needs `scripts/reset-keycloak.sh`). A missing `keycloak/generated/rfi-realm.json` means `scripts/gen-env.sh` has not been run. |
 | Blank page, "Redirecting to sign in...", or a login loop | Use exactly http://localhost:5173 (not `127.0.0.1` or another host name; the realm only allows that origin). Make sure Keycloak at http://localhost:8180 opens and that all services are `healthy`. Clear the site's cookies or try a private window. |
 | "Invalid authenticator code" | The code depends on the clock. Make sure your phone and computer have automatic date and time switched on. Wait for a fresh code (a code can be used only once and expires after 30 s). Check that you added the base32 secret as a **time-based** key with 6 digits. After `scripts/gen-env.sh --rotate` the old authenticator entry no longer works; add the new secret. |
-| Password does not work | The seeded accounts use the shared password from `DEFAULTS.md` (not your own). If you rotated or regenerated secrets after the first start, recreate Keycloak (see above) so it re-imports the realm. Brute-force protection locks an account for a short time after 5 failures. |
+| Password does not work | The seeded accounts use the shared password from `DEFAULTS.md` (not your own). If you rotated or regenerated secrets after the first start, run `scripts/reset-keycloak.sh` so Keycloak re-imports the realm (it keeps its data and imports the realm file only once). Brute-force protection locks an account for a short time after 5 failures. |
 | Password-reset or registration email is missing | Open http://localhost:8025 (Mailpit). It is the only mailbox. Registration emails are sent in the background, so wait a few seconds and check `docker compose -p rfi-portal logs backend`. |
 | Database error after regenerating `.env` | The database volume keeps the old password. Restore the old `.env` or reset with `down -v`. |
 
@@ -460,8 +462,7 @@ install and never overwrites a value that already exists in `.env`. It also writ
 (the realm import file: `keycloak/rfi-realm.template.json` plus the generated secrets and the seeded users), and a local,
 untracked `DEFAULTS.md` that lists the generated accounts, the Keycloak admin console login and the authenticator secret.
 Realm `rfi` has one user per realm role: `sme`, `legal`, `vendor`, `admin`. `sme`, `legal` and `admin` also need a
-one-time code, see "Security & operations". `--import-realm` only imports a realm that does not exist yet: after
-re-running the generator with changed secrets recreate the container (`docker compose up -d --force-recreate keycloak`).
+one-time code, see "Security & operations". `--import-realm` only imports a realm that does not exist yet. Keycloak stores its data in the database `keycloak` of the same Postgres (role `keycloak`, password `KEYCLOAK_DB_PASSWORD`, created by the one-shot `keycloak-db-init` service), so users survive container recreation; after changing the template or re-running the generator with `--rotate`, run `scripts/reset-keycloak.sh` (users created since are lost).
 The backend authenticates to Keycloak with the service-account client `rfi-portal-backend` (a generated secret in `.env`).
 To run the backend from Maven: `set -a; source .env; set +a` first (it needs `RFI_CRYPTO_KEY`, `KEYCLOAK_ADMIN_CLIENT_SECRET`
 and `DB_PASSWORD`, which is the `POSTGRES_PASSWORD` value), then `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`.
@@ -477,8 +478,7 @@ another origin than the SPA, so the SPA's own toggle choice cannot be shared. No
 
 Editing: the directory is bind-mounted read-only into the container and `start-dev` disables theme caching, so a CSS edit
 shows on a browser reload. Changing `theme.properties` or `messages/` also needs only a reload in dev; changing the realm
-JSON (e.g. `loginTheme`) needs the container recreated: `docker compose -p rfi-portal --profile app up -d --force-recreate keycloak`
-(re-imports the realm from the generated `keycloak/generated/rfi-realm.json`; seeded users return, users created since are lost). Only the email
+JSON (e.g. `loginTheme`) needs `scripts/reset-keycloak.sh` (re-imports the realm from the generated `keycloak/generated/rfi-realm.json`; seeded users return, users created since are lost). Only the email
 templates are not themed (Keycloak's default emails are sent).
 
 ## Deploy to Docker Desktop
@@ -525,17 +525,18 @@ Stop and clean up (details in the playbook's "Day-to-day use"):
     docker compose -p rfi-portal --profile app down        # removes containers, keeps volumes (Postgres, uploads, ClamAV database)
     docker compose -p rfi-portal --profile app down -v     # also deletes all volumes (data loss)
 
-Keycloak keeps its realm inside its container (no volume): after `down` and `up` it re-imports the generated realm, so
-users created since the first start (admin-created staff, registered vendors) are gone while the portal database still
-knows them. Use `stop`/`start` for everyday pauses.
+Keycloak keeps its users, credentials and realm settings in the database `keycloak` of the Postgres container (volume
+`pgdata`), so they survive `down`/`up` and container recreation. `down -v` deletes that volume and therefore also all
+Keycloak data. Back up both databases with `pg_dump` (`rfi` and `keycloak`, see the playbook table) and keep your `.env`.
+The realm file is imported only once; to apply template or secret changes use `scripts/reset-keycloak.sh`.
 
 More troubleshooting (the common cases are in the playbook):
 - Postgres auth fails after regenerating `.env`: the database volume keeps the old password; use `down -v` or restore the old `.env`.
-- Changed `keycloak/rfi-realm.template.json` or the generated secrets: run `scripts/gen-env.sh`, then `docker compose -p rfi-portal --profile app up -d --force-recreate keycloak backend` (Keycloak keeps its realm in the container, so a recreate re-imports it).
+- Changed `keycloak/rfi-realm.template.json` or the generated secrets: run `scripts/gen-env.sh`, then `scripts/reset-keycloak.sh` (Keycloak imports the realm only once and keeps its data in Postgres; the reset drops that database and re-imports), then recreate the backend if the client secret changed.
 - 401 from `/api/` with a valid login: check `docker compose -p rfi-portal logs backend` and that `KEYCLOAK_ISSUER_URI` matches the token `iss` exactly.
 
 Not production-ready: seeded users with a shared generated password, plain http, a shared seeded TOTP secret, secrets in a
-local `.env`, `start-dev` Keycloak with an embedded realm of seeds, and the application connecting to Postgres as
+local `.env`, `start-dev` Keycloak with a realm of seeds, and the application connecting to Postgres as
 the database owner. A production deployment needs TLS everywhere, secrets from an external secret store, a proper
 Keycloak hostname configuration (`start`, not `start-dev`) and a realm without seeded users or secrets, a non-owner
 database role for the application (migrations under a separate role), a real SMTP provider instead of Mailpit, and

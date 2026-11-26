@@ -9,8 +9,8 @@
 #
 # Prerequisites: bash, python3 (3.8+, standard library only) and openssl. Optional: qrencode or the python module
 # "qrcode" to also write PNG QR codes of the authenticator secret.
-# After a change to the realm secrets, recreate Keycloak so it re-imports the realm:
-#   docker compose --profile app up -d --force-recreate keycloak backend
+# Keycloak stores its data in Postgres and imports the realm file only ONCE (an existing realm is skipped). After a change
+# to the realm secrets (--rotate) or the template, run scripts/reset-keycloak.sh to re-import (admin-created users are lost).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -29,7 +29,8 @@ if [[ $ROTATE -eq 1 ]]; then
 WARNING: --rotate regenerates the Keycloak admin password, the backend client secret and the seeded accounts' password
 and authenticator secret. It does NOT touch POSTGRES_PASSWORD or RFI_CRYPTO_KEY (a new database password would not
 match the existing Postgres volume, and a new crypto key would make every stored tax ID unreadable).
-Recreate keycloak and backend afterwards so the realm is re-imported.
+Keycloak imports the realm only once, so run scripts/reset-keycloak.sh afterwards to apply the new values
+(users created through the admin page since the first start are lost), then recreate the backend.
 WARN
 fi
 
@@ -101,6 +102,9 @@ if not lines:
 ensure("POSTGRES_PASSWORD", lambda: os.environ["RFI_PG_PASSWORD_NEW"], rotatable=False)
 ensure("RFI_CRYPTO_KEY", lambda: os.environ["RFI_CRYPTO_KEY_NEW"], rotatable=False)
 ensure("KEYCLOAK_ADMIN_PASSWORD", lambda: rnd_password(24))
+# password of the database role "keycloak" (separate database in the same Postgres). Not rotated here: the role already
+# has this password in the volume; the keycloak-db-init service would re-apply a changed value on the next `up`.
+ensure("KEYCLOAK_DB_PASSWORD", lambda: rnd(32), rotatable=False)
 if values.get("KEYCLOAK_ADMIN_CLIENT_SECRET") == DEV_PLACEHOLDER:
     put("KEYCLOAK_ADMIN_CLIENT_SECRET", rnd(40), "migrated away from the old committed dev value")
 else:
@@ -274,7 +278,7 @@ The Keycloak admin console login is separate from the portal `admin` user above.
 
 ## Generated files (all gitignored)
 - `.env`: `POSTGRES_PASSWORD`, `RFI_CRYPTO_KEY` (encrypts tax IDs; losing or changing it makes stored tax IDs unreadable),
-  `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_ADMIN_CLIENT_SECRET`, `RFI_SEED_*`, and `KC_IT_*` for the Keycloak integration tests.
+  `KEYCLOAK_DB_PASSWORD` (Keycloak's own database role), `KEYCLOAK_ADMIN_PASSWORD`, `KEYCLOAK_ADMIN_CLIENT_SECRET`, `RFI_SEED_*`, and `KC_IT_*` for the Keycloak integration tests.
 - `keycloak/generated/rfi-realm.json`: the realm import file (template + secrets + seeded accounts).
 - `frontend/e2e/.env.local`: what the Playwright suite reads.
 - `local-defaults/`: authenticator URIs (and QR codes).
@@ -300,6 +304,6 @@ os.chmod(dpath, 0o600)
 print("gen-env: .env " + ("updated: " + ", ".join(changed) if changed else "unchanged (nothing missing)"))
 print("gen-env: wrote keycloak/generated/rfi-realm.json, frontend/e2e/.env.local, DEFAULTS.md, local-defaults/")
 if changed and not first_install:  # on a first install nothing is running yet, so there is nothing to recreate
-    print("gen-env: recreate keycloak (and backend) to apply realm changes: "
-          "docker compose --profile app up -d --force-recreate keycloak backend")
+    print("gen-env: new values are used by `docker compose --profile app up -d`. Keycloak imports the realm only once: "
+          "to apply changed realm secrets run scripts/reset-keycloak.sh (admin-created users are lost)")
 PY

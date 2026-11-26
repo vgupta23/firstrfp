@@ -17,6 +17,23 @@ services:
       timeout: 3s
       retries: 10
 
+  # One-shot, idempotent bootstrap of the Keycloak role and database inside the SAME Postgres server. /docker-entrypoint-initdb.d
+  # scripts only run on an empty data volume, so this service does it for existing installs too. It never prints the password.
+  keycloak-db-init:
+    image: postgres:16
+    restart: "no"
+    entrypoint: ["psql", "-h", "postgres", "-U", "rfi", "-d", "rfi", "-v", "ON_ERROR_STOP=1", "-q", "-f", "/db-init.sql"]
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?run scripts/gen-env.sh to create .env}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?run scripts/gen-env.sh to create .env}
+      # set to 1 by scripts/reset-keycloak.sh only: drops the keycloak database first
+      KEYCLOAK_DB_RESET: ${KEYCLOAK_DB_RESET:-0}
+    volumes:
+      - ./keycloak/db-init.sql:/db-init.sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   keycloak:
     image: quay.io/keycloak/keycloak:24.0.5
     command: ["start-dev", "--import-realm"]
@@ -31,6 +48,11 @@ services:
       KC_HOSTNAME_STRICT_BACKCHANNEL: "false"
       KC_HOSTNAME_STRICT: "false"
       KC_HEALTH_ENABLED: "true"
+      # users, credentials and realm settings live in the keycloak database of the Postgres container (volume pgdata)
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?run scripts/gen-env.sh to create .env}
     ports:
       - "127.0.0.1:8180:8080"
     volumes:
@@ -39,7 +61,12 @@ services:
       # FirstRFP login theme (start-dev disables theme caching, so CSS edits show on reload)
       - ./keycloak/themes/firstrfp:/opt/keycloak/themes/firstrfp:ro
     depends_on:
-      - mailpit
+      keycloak-db-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
     healthcheck:
       # the Keycloak image has no curl: plain HTTP over bash /dev/tcp against the health endpoint (KC_HEALTH_ENABLED)
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"status\": \"UP\"' <&3"]

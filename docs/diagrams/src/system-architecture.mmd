@@ -8,8 +8,9 @@ flowchart TB
         fe["frontend<br/>nginx-unprivileged :8080<br/>SPA + /api/ reverse proxy<br/>healthcheck: wget / every 15s"]
         be["backend<br/>Spring Boot 3.5, Java 21 :8080<br/>NOT published<br/>healthcheck: /actuator/health every 15s"]
       end
-      kc["keycloak 24.0.5 start-dev :8080<br/>realm rfi, theme firstrfp<br/>healthcheck: /health/ready every 10s"]
-      pg[("postgres 16 :5432<br/>healthcheck: pg_isready every 5s")]
+      kc["keycloak 24.0.5 start-dev :8080<br/>realm rfi, theme firstrfp<br/>data in postgres db keycloak<br/>healthcheck: /health/ready every 10s"]
+      kcinit["keycloak-db-init<br/>one-shot, idempotent:<br/>role + database keycloak"]
+      pg[("postgres 16 :5432<br/>databases rfi + keycloak<br/>healthcheck: pg_isready every 5s")]
       clam["clamav 1.4.7 :3310<br/>mem_limit 3g<br/>healthcheck: clamdcheck.sh every 30s"]
       mail["mailpit v1.34.0<br/>SMTP :1025, web UI :8025"]
     end
@@ -22,7 +23,10 @@ flowchart TB
   browser -->|"127.0.0.1:8180 login pages, token endpoint"| kc
   browser -.->|"127.0.0.1:8025 mail UI"| mail
   fe -->|"/api/ proxy_pass backend:8080<br/>X-Forwarded-For overwritten"| be
-  be -->|"JDBC :5432"| pg
+  be -->|"JDBC :5432 db rfi"| pg
+  kc -->|"JDBC :5432 db keycloak<br/>users, credentials, sessions config"| pg
+  kcinit -->|"CREATE ROLE / DATABASE if missing"| pg
+  kcinit -.->|"must complete first"| kc
   be -->|"JWKS + admin API<br/>keycloak:8080"| kc
   be -->|"clamd INSTREAM :3310"| clam
   be -->|"SMTP :1025"| mail
