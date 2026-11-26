@@ -56,7 +56,8 @@ public abstract class WorkflowTestSupport extends AbstractIntegrationTest {
 
     protected UUID newRfi() throws Exception {
         String res = mvc.perform(post("/api/rfis").with(sme()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"Workflow RFI\",\"description\":\"d\"}"))
+                        .content("{\"title\":\"Workflow RFI\",\"description\":\"d\",\"closeAt\":\""
+                                + java.time.Instant.now().plus(java.time.Duration.ofDays(30)) + "\"}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return UUID.fromString(json.readTree(res).get("id").asText());
     }

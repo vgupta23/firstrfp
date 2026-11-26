@@ -70,4 +70,14 @@ class EmailTemplatesTest {
         Email e = EmailTemplates.submitted(new RfiRef(id, "RFI-1\r\nBcc: x@example.com", "T", null), BASE);
         assertThat(e.subject()).doesNotContain("\r").doesNotContain("\n");
     }
+
+    @Test
+    void deadlineReminder_showsUtcDeadline_link_andDaysWording() {
+        java.time.Instant close = java.time.Instant.parse("2026-12-01T09:30:00Z");
+        Email three = EmailTemplates.deadlineReminder(rfi("T", null), close, 3, BASE);
+        assertThat(three.subject()).isEqualTo("[RFI Portal] Reminder: RFI-2026-0007 closes in 3 days");
+        assertThat(three.body()).contains("2026-12-01T09:30:00Z").contains("UTC").contains(BASE + "/vendor/rfis/" + id);
+        Email one = EmailTemplates.deadlineReminder(rfi("T", null), close, 1, BASE);
+        assertThat(one.subject()).isEqualTo("[RFI Portal] Reminder: RFI-2026-0007 closes in 1 day");
+    }
 }

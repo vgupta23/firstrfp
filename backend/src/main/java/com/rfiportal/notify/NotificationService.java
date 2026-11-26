@@ -1,6 +1,7 @@
 package com.rfiportal.notify;
 
 import com.rfiportal.keycloak.KeycloakAdminClient;
+import com.rfiportal.notify.DomainEvents.DeadlineReminder;
 import com.rfiportal.notify.DomainEvents.ResponseReceived;
 import com.rfiportal.notify.DomainEvents.RfiApproved;
 import com.rfiportal.notify.DomainEvents.RfiClosed;
@@ -130,6 +131,20 @@ public class NotificationService {
         dispatch("RfiClosed", e.rfiId(), () -> forRfi(e.rfiId(), EmailTemplates::closed,
                 rfi -> vendorEmails("exists (select 1 from rfi_responses r where r.vendor_id = v.id "
                         + "and r.rfi_id = ? and r.status = 'SUBMITTED')", rfi.getId())));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(DeadlineReminder e) {
+        dispatch("DeadlineReminder", e.rfiId(), () -> {
+            Rfi rfi = rfis.findById(e.rfiId()).orElseThrow(() -> new IllegalStateException("RFI not found"));
+            Vendor v = vendors.findById(e.vendorId()).orElseThrow(() -> new IllegalStateException("Vendor not found"));
+            if (rfi.getCloseAt() == null) {
+                throw new IllegalStateException("RFI has no deadline");
+            }
+            RfiRef ref = new RfiRef(rfi.getId(), rfi.getRfiNumber(), rfi.getTitle(), null);
+            List<String> to = users.findById(v.getUserId()).map(UserAccount::getEmail).map(List::of).orElse(List.of());
+            return new Outgoing(EmailTemplates.deadlineReminder(ref, rfi.getCloseAt(), "1D".equals(e.kind()) ? 1 : 3, baseUrl), to);
+        });
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

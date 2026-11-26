@@ -46,6 +46,18 @@ public final class EmailTemplates {
         return rfiMail(rfi, "closed; it no longer accepts responses", "Thank you for your response.", vendorLink(rfi, baseUrl), null);
     }
 
+    /** Reminder that an RFI closes soon; the deadline is shown as the exact UTC instant. */
+    public static Email deadlineReminder(RfiRef rfi, java.time.Instant closeAt, int days, String baseUrl) {
+        String in = days == 1 ? "1 day" : days + " days";
+        String subject = PREFIX + "Reminder: " + headerSafe(rfi.number()) + " closes in " + in;
+        StringBuilder b = new StringBuilder();
+        b.append("RFI ").append(rfi.number()).append(" - ").append(rfi.title()).append("\n\n");
+        b.append("This RFI closes in ").append(in).append(" and we have not yet received your response.\n\n");
+        b.append("Deadline: ").append(closeAt).append(" (UTC)\n\n");
+        b.append("Please submit your response before then.\n\n").append(vendorLink(rfi, baseUrl)).append("\n");
+        return new Email(subject, b.toString());
+    }
+
     public static Email vendorQualified(String legalName, String note, String baseUrl) {
         return vendorMail(legalName, "qualified", "You can now respond to published RFIs.", note, baseUrl);
     }

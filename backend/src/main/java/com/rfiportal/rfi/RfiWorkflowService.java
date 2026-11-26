@@ -13,6 +13,7 @@ import com.rfiportal.notify.DomainEvents.RfiSubmitted;
 import com.rfiportal.security.CurrentUser;
 import com.rfiportal.vendor.VendorQualification;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -62,9 +65,12 @@ public class RfiWorkflowService {
     private final VendorQualification vendors;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final JdbcTemplate jdbc;
 
     public RfiWorkflowService(RfiRepository rfis, RfiVersionRepository versions, AuditService audit,
-            ApplicationEventPublisher events, VendorQualification vendors, ObjectMapper mapper, Clock clock) {
+            ApplicationEventPublisher events, VendorQualification vendors, ObjectMapper mapper, Clock clock,
+            JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.rfis = rfis;
         this.versions = versions;
         this.audit = audit;
@@ -119,7 +125,11 @@ public class RfiWorkflowService {
         Rfi rfi = lock(id);
         requireOwner(me, rfi);
         RfiStatus from = apply(rfi, Action.PUBLISH);
-        rfi.setPublishedAt(clock.instant());
+        Instant now = clock.instant();
+        if (rfi.getCloseAt() == null || !rfi.getCloseAt().isAfter(now)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A response deadline in the future is required to publish");
+        }
+        rfi.setPublishedAt(now);
         audit(me, rfi, "RFI_PUBLISHED", from, Map.of());
         events.publishEvent(new RfiPublished(id));
         return rfi;
@@ -134,6 +144,77 @@ public class RfiWorkflowService {
         audit(me, rfi, "RFI_CLOSED", from, Map.of());
         events.publishEvent(new RfiClosed(id));
         return rfi;
+    }
+
+    /**
+     * Auto-close by the deadline job: the same CLOSE transition as a manual close, recorded with no human actor.
+     * Runs in its own transaction so one failing RFI never blocks the others. Returns false when it no longer applies.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean closeExpired(UUID id, Instant now) {
+        Rfi rfi = lock(id);
+        if (rfi.getStatus() != RfiStatus.PUBLISHED || rfi.getCloseAt() == null || rfi.getCloseAt().isAfter(now)) {
+            return false; // closed, or extended, since the job selected it
+        }
+        RfiStatus from = apply(rfi, Action.CLOSE);
+        rfi.setClosedAt(now);
+        Map<String, Object> detail = new HashMap<>();
+        detail.put("from", from.name());
+        detail.put("to", rfi.getStatus().name());
+        detail.put("actor", "system");
+        audit.record("RFI", id, "RFI_CLOSED", null, detail);
+        events.publishEvent(new RfiClosed(id));
+        return true;
+    }
+
+    /** Sets the response deadline before publication. It is not part of the frozen questions, so APPROVED stays APPROVED. */
+    @Transactional
+    public Rfi setDeadline(CurrentUser me, UUID id, Instant closeAt) {
+        Rfi rfi = lock(id);
+        boolean owner = me.has("sme_role") && rfi.getCreatedBy().equals(me.userId());
+        if (!owner && !me.has("legal_role")) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the owning SME or Legal may set the deadline");
+        }
+        if (rfi.getStatus() == RfiStatus.PUBLISHED || rfi.getStatus() == RfiStatus.CLOSED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The deadline of a " + rfi.getStatus() + " RFI cannot be set");
+        }
+        requireFuture(closeAt);
+        Instant previous = rfi.getCloseAt();
+        rfi.setCloseAt(closeAt);
+        audit.record("RFI", id, "RFI_DEADLINE_SET", me.userId(), fromTo(previous, closeAt));
+        return rfi;
+    }
+
+    /** Moves the deadline of a published RFI later; reminders for the new window can then fire again. */
+    @Transactional
+    public Rfi extend(CurrentUser me, UUID id, Instant newCloseAt) {
+        Rfi rfi = lock(id);
+        requireOwner(me, rfi);
+        if (rfi.getStatus() != RfiStatus.PUBLISHED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a published RFI can be extended");
+        }
+        requireFuture(newCloseAt);
+        Instant previous = rfi.getCloseAt();
+        if (previous != null && !newCloseAt.isAfter(previous)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The new deadline must be later than the current one");
+        }
+        rfi.setCloseAt(newCloseAt);
+        jdbc.update("delete from reminder_log where rfi_id = ?", id);
+        audit.record("RFI", id, "RFI_DEADLINE_EXTENDED", me.userId(), fromTo(previous, newCloseAt));
+        return rfi;
+    }
+
+    private void requireFuture(Instant closeAt) {
+        if (closeAt == null || !closeAt.isAfter(clock.instant())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The deadline must be in the future");
+        }
+    }
+
+    private static Map<String, Object> fromTo(Instant from, Instant to) {
+        Map<String, Object> detail = new HashMap<>();
+        detail.put("from", from == null ? null : from.toString());
+        detail.put("to", to.toString());
+        return detail;
     }
 
     @Transactional(readOnly = true)

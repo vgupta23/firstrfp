@@ -30,6 +30,8 @@ public class RfiController {
             @Size(max = 10000) String description,
             Instant closeAt) {}
 
+    public record DeadlineRequest(@jakarta.validation.constraints.NotNull Instant closeAt) {}
+
     public record SurveyRequest(@NotBlank String surveyJson) {}
 
     public record AddQuestionsRequest(@NotEmpty @Size(max = 200) List<@jakarta.validation.constraints.NotNull UUID> bankItemIds) {}
@@ -106,6 +108,18 @@ public class RfiController {
     @PreAuthorize("hasRole('SME_ROLE')")
     public RfiResponse publish(CurrentUser me, @PathVariable UUID id) {
         return RfiResponse.from(workflow.publish(me, id));
+    }
+
+    @PutMapping("/{id}/deadline")
+    @PreAuthorize("hasAnyRole('SME_ROLE','LEGAL_ROLE')")
+    public RfiResponse setDeadline(CurrentUser me, @PathVariable UUID id, @Valid @RequestBody DeadlineRequest req) {
+        return RfiResponse.from(workflow.setDeadline(me, id, req.closeAt()));
+    }
+
+    @PostMapping("/{id}/extend")
+    @PreAuthorize("hasRole('SME_ROLE')")
+    public RfiResponse extend(CurrentUser me, @PathVariable UUID id, @Valid @RequestBody DeadlineRequest req) {
+        return RfiResponse.from(workflow.extend(me, id, req.closeAt()));
     }
 
     @PostMapping("/{id}/close")

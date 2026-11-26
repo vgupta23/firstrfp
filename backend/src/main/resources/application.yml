@@ -42,6 +42,10 @@ management:
 rfi:
   # base of the links in notification emails
   public-base-url: ${RFI_PUBLIC_BASE_URL:http://localhost:5173}
+  deadline:
+    # the auto-close and reminder job; the advisory lock in RfiDeadlineJob keeps multiple instances from both running
+    enabled: true
+    job-interval: 60s
   notify:
     from: ${RFI_MAIL_FROM:no-reply@rfi-portal.local}
     async: true

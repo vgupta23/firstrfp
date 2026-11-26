@@ -68,6 +68,7 @@ public class Rfi {
     void replaceSurvey(String surveyJson) { this.surveyJson = surveyJson; }
     void setLastReturnComment(String c) { this.lastReturnComment = c; }
     void setPublishedAt(Instant t) { this.publishedAt = t; }
+    void setCloseAt(Instant t) { this.closeAt = t; }
     void setClosedAt(Instant t) { this.closedAt = t; }
     void changeStatus(RfiStatus status) { this.status = status; }
 
