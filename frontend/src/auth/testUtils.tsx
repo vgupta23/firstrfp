@@ -11,6 +11,7 @@ export function authValue(
     user: roles ? { userId, email: 'u@example.com', roles } : null,
     loading: false,
     login: vi.fn(),
+    signIn: vi.fn(),
     logout: vi.fn(),
     token: () => Promise.resolve('tok'),
     ...over,

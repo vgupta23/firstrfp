@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as vendorApi from '../../api/vendor';
 import { routerFuture } from '../../routerFuture';
+import { authValue, WithAuth } from '../../auth/testUtils';
 import { Register } from '../Register';
 
 vi.mock('../../api/vendor', async (orig) => ({
@@ -166,5 +167,22 @@ describe('Register', () => {
     expect(screen.getByLabelText(/^Tax ID/)).toHaveAccessibleDescription(/stored encrypted.*tax id is required/i);
     expect(vendorApi.registerVendor).not.toHaveBeenCalled();
     expect(screen.getByText(/single person authorised to respond/i)).toBeInTheDocument();
+  });
+});
+
+describe('Register: links for registered visitors', () => {
+  it('Already registered? Sign in is an explicit sign-in returning to "/" and a link leads back to the start page', async () => {
+    const value = authValue(null);
+    render(
+      <WithAuth value={value}>
+        <ThemeProvider><MemoryRouter future={routerFuture}>
+          <Register />
+        </MemoryRouter></ThemeProvider>
+      </WithAuth>,
+    );
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(value.signIn).toHaveBeenCalledWith('/');
+    expect(value.login).not.toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: 'Back to the start page' })).toHaveAttribute('href', '/');
   });
 });

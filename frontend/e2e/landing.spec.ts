@@ -44,4 +44,16 @@ test.describe('L. landing page and entry points', () => {
     await expect(page).toHaveURL(/\/rfis$/);
     await expect(page.getByRole('heading', { name: 'RFIs' })).toBeVisible();
   });
+
+  test('Landing -> Sign in -> Register your company -> Already registered? Sign in reaches the login again', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Sign in' }).first().click();
+    await page.locator('#username').waitFor({ timeout: 30_000 });
+    await page.locator('#kc-supplier-register-link').click();
+    await expect(page).toHaveURL(/localhost:5173\/register$/);
+    // within the 30 s loop-guard window: an explicit click must still start the login
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.locator('#username').waitFor({ timeout: 30_000 });
+    await expect(page.locator('#kc-supplier-register-link')).toBeVisible();
+  });
 });

@@ -15,6 +15,8 @@ export interface AuthState {
   login(returnTo?: string): void;
   /** Clears the error state and reloads the session. */
   retry?(): void;
+  /** The user clicked Sign in: like login() but exempt from the 30 s loop guard (which only stops automatic redirects). */
+  signIn(returnTo?: string): void;
   logout(): void;
   token(): Promise<string>;
 }

@@ -18,17 +18,17 @@ const SUPPLIER_STEPS = [
 
 /** Public start page for visitors who are not signed in. */
 export function Landing() {
-  const { login } = useAuth();
+  const { signIn } = useAuth();
   return (
     <PublicShell wide>
       <section className="landing-intro" aria-labelledby="landing-title">
         <h1 id="landing-title">Run RFIs from request to response</h1>
         <p className="landing-lead">{TAGLINE}. Publish requests for information, collect structured supplier responses and keep every step reviewed and on record.</p>
         <div className="landing-actions">
-          <button type="button" className="btn btn-primary" onClick={() => login('/')}>
+          <button type="button" className="btn btn-primary" onClick={() => signIn('/')}>
             Sign in
           </button>
-          <Link to="/register" className="btn btn-secondary">
+          <Link to="/register" className="btn btn-secondary btn-accent">
             Register your company as a supplier
           </Link>
         </div>
@@ -56,7 +56,7 @@ export function Landing() {
       </section>
       <p className="public-links muted">
         Already registered?{' '}
-        <button type="button" className="link" onClick={() => login('/')}>
+        <button type="button" className="link" onClick={() => signIn('/')}>
           Sign in
         </button>
       </p>

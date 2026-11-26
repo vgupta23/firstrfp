@@ -24,7 +24,7 @@ function RegisterFooter() {
   return (
     <p className="public-links muted">
       Already registered?{' '}
-      <button type="button" className="link" onClick={() => auth?.login('/')}>
+      <button type="button" className="link" onClick={() => auth?.signIn('/')}>
         Sign in
       </button>
       {' · '}

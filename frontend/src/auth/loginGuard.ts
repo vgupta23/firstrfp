@@ -13,13 +13,22 @@ function lastRedirectAt(): number {
   }
 }
 
+/** An explicit click may retry after this long even if a redirect seems in flight (e.g. a page restored from the back/forward cache). */
+const STALE_INFLIGHT_MS = 3_000;
+
 /**
- * Starts a login redirect at most once per page load (single-flight) and refuses to start another
- * one within 30 seconds of the previous one (loop guard: valid token but the server answers 401).
+ * Starts a login redirect at most once at a time (single-flight). AUTOMATIC logins (API 401, route guard) also refuse to
+ * start another redirect within 30 seconds of the previous one (loop guard: valid token but the server answers 401).
+ * An EXPLICIT login (the user clicked Sign in) skips that time window: a person may sign in again right away.
  */
-export function guardedLogin(redirect: () => void | Promise<unknown>, onBlocked: () => void): void {
-  if (inFlight) return;
-  if (Date.now() - lastRedirectAt() < WINDOW_MS) {
+export function guardedLogin(
+  redirect: () => void | Promise<unknown>,
+  onBlocked: () => void,
+  opts: { explicit?: boolean } = {},
+): void {
+  const sinceLast = Date.now() - lastRedirectAt();
+  if (inFlight && !(opts.explicit && sinceLast >= STALE_INFLIGHT_MS)) return;
+  if (!opts.explicit && sinceLast < WINDOW_MS) {
     onBlocked();
     return;
   }

@@ -56,6 +56,7 @@ describe('Home', () => {
       expect(screen.getAllByRole('button', { name: 'Sign in' })).toHaveLength(2);
       expect(screen.getByRole('link', { name: 'Register your company as a supplier' })).toHaveAttribute('href', '/register');
       expect(value.login).not.toHaveBeenCalled();
+      expect(value.signIn).not.toHaveBeenCalled();
     });
 
     it('start the login, returning to "/", from either Sign in control', async () => {
@@ -65,8 +66,8 @@ describe('Home', () => {
       expect(buttons).toHaveLength(2); // primary action and the "Already registered?" text link
       await userEvent.setup().click(buttons[0]);
       await userEvent.setup().click(buttons[1]);
-      expect(value.login).toHaveBeenCalledTimes(2);
-      expect(value.login).toHaveBeenCalledWith('/');
+      expect(value.signIn).toHaveBeenCalledTimes(2);
+      expect(value.signIn).toHaveBeenCalledWith('/');
     });
 
     it('reach the registration page through the register link', async () => {

@@ -34,7 +34,7 @@ const me = (body: unknown = { email: 'a@b.c', roles: ['sme_role'] }, status = 20
   new Response(JSON.stringify(body), { status });
 
 function Probe() {
-  const { user, loading, error, token } = useAuth();
+  const { user, loading, error, token, signIn, login } = useAuth();
   const loc = useLocation();
   return (
     <div>
@@ -42,6 +42,8 @@ function Probe() {
       <p data-testid="state">
         {loading ? 'loading' : error ? `error:${error}` : user ? `user:${user.email}` : 'anon'}
       </p>
+      <button onClick={() => signIn('/')}>signin</button>
+      <button onClick={() => login()}>autologin</button>
       <button onClick={() => void token().catch((e: unknown) => (window.__tokErr = e))}>tok</button>
     </div>
   );
@@ -127,6 +129,28 @@ describe('AuthProvider', () => {
     renderAt('/');
     await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('user:a@b.c'));
     expect(window.sessionStorage.getItem('rfi.loginRedirectAt')).toBeNull();
+  });
+
+  it('explicit sign-in works again right after a previous redirect (Back button / Register page) and never shows the loop-guard error', async () => {
+    mgr.getUser.mockResolvedValue(null);
+    mgr.signinRedirect.mockImplementation(() => new Promise(() => {}));
+    window.sessionStorage.setItem('rfi.loginRedirectAt', String(Date.now() - 2_000)); // a redirect started 2 s ago
+    renderAt('/');
+    await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('anon'));
+    act(() => screen.getByText('signin').click());
+    expect(mgr.signinRedirect).toHaveBeenCalledTimes(1);
+    expect(mgr.signinRedirect).toHaveBeenCalledWith({ state: { returnTo: '/' } });
+    expect(screen.getByTestId('state')).toHaveTextContent('anon');
+  });
+
+  it('an automatic login within 30 s of a redirect is still blocked and reports the loop-guard error', async () => {
+    mgr.getUser.mockResolvedValue(null);
+    window.sessionStorage.setItem('rfi.loginRedirectAt', String(Date.now() - 2_000));
+    renderAt('/');
+    await waitFor(() => expect(screen.getByTestId('state')).toHaveTextContent('anon'));
+    act(() => screen.getByText('autologin').click());
+    expect(mgr.signinRedirect).not.toHaveBeenCalled();
+    expect(screen.getByTestId('state')).toHaveTextContent(/could not be validated/);
   });
 
   it('silent-renew error clears the user', async () => {

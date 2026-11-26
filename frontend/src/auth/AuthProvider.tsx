@@ -37,6 +37,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [redirectToLogin, blocked],
   );
 
+  const signIn = useCallback(
+    (returnTo?: string) => guardedLogin(() => redirectToLogin(returnTo), blocked, { explicit: true }),
+    [redirectToLogin, blocked],
+  );
+
   const logout = useCallback(() => {
     void mgr.signoutRedirect();
   }, [mgr]);
@@ -126,8 +131,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [mgr]);
 
   const value = useMemo<AuthState>(
-    () => ({ user, loading, error, login, logout, token, retry }),
-    [user, loading, error, login, logout, token, retry],
+    () => ({ user, loading, error, login, signIn, logout, token, retry }),
+    [user, loading, error, login, signIn, logout, token, retry],
   );
 
   if (isSilent) return null;
