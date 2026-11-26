@@ -10,7 +10,8 @@ interface ThemeValue {
   toggleTheme(): void;
 }
 
-const ThemeContext = createContext<ThemeValue>({ theme: 'light', toggleTheme: () => {} });
+const FALLBACK: ThemeValue = { theme: 'light', toggleTheme: () => {} };
+const ThemeContext = createContext<ThemeValue | null>(null);
 
 function readStored(): Theme | null {
   try {
@@ -48,6 +49,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Another tab changed the stored choice (validated values only; a cleared key returns to the OS preference).
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== THEME_KEY) return;
+      setExplicit(e.newValue === 'light' || e.newValue === 'dark' ? e.newValue : null);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', META_COLOR[theme]);
@@ -68,5 +79,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 }
 
 export function useTheme(): ThemeValue {
-  return useContext(ThemeContext);
+  const value = useContext(ThemeContext);
+  if (value) return value;
+  // A missing provider is a programming error: fail loudly in dev/test, degrade safely in production.
+  if (import.meta.env.DEV) throw new Error('useTheme must be used inside <ThemeProvider>');
+  return FALLBACK;
 }

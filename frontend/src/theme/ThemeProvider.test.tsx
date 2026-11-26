@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ThemeProvider, useTheme } from './ThemeProvider';
+import { THEME_KEY, ThemeProvider, useTheme } from './ThemeProvider';
 import { ThemeToggle } from './ThemeToggle';
 
 type Listener = (e: { matches: boolean }) => void;
@@ -61,12 +61,15 @@ describe('ThemeProvider', () => {
   it('toggles, updates the document, the label and aria-pressed, and persists', async () => {
     mockMatchMedia(false);
     renderApp();
-    const btn = screen.getByRole('button', { name: 'Switch to dark mode' });
+    const btn = screen.getByRole('button', { name: 'Dark mode' });
     expect(btn).toHaveAttribute('aria-pressed', 'false');
+    expect(btn).toHaveAttribute('title', 'Switch to dark mode');
     await userEvent.click(btn);
     expect(document.documentElement.dataset.theme).toBe('dark');
-    const back = screen.getByRole('button', { name: 'Switch to light mode' });
+    // one accessible name, state carried by aria-pressed only
+    const back = screen.getByRole('button', { name: 'Dark mode' });
     expect(back).toHaveAttribute('aria-pressed', 'true');
+    expect(back).toHaveAttribute('title', 'Switch to light mode');
     expect(window.localStorage.getItem('firstrfp-theme')).toBe('dark');
   });
 
@@ -82,7 +85,7 @@ describe('ThemeProvider', () => {
     renderApp();
     act(() => os.setOs(true));
     expect(document.documentElement.dataset.theme).toBe('dark');
-    await userEvent.click(screen.getByRole('button', { name: 'Switch to light mode' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Dark mode' }));
     expect(document.documentElement.dataset.theme).toBe('light');
     act(() => os.setOs(true));
     expect(document.documentElement.dataset.theme).toBe('light');
@@ -98,8 +101,44 @@ describe('ThemeProvider', () => {
     });
     renderApp();
     expect(document.documentElement.dataset.theme).toBe('light');
-    await userEvent.click(screen.getByRole('button', { name: 'Switch to dark mode' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Dark mode' }));
     expect(document.documentElement.dataset.theme).toBe('dark');
+  });
+
+  it('updates when another tab changes the stored choice (validated values only)', () => {
+    mockMatchMedia(false);
+    renderApp();
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: THEME_KEY, newValue: 'dark' }));
+    });
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: THEME_KEY, newValue: 'purple' }));
+    });
+    expect(document.documentElement.dataset.theme).toBe('light'); // invalid -> back to OS preference
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'other', newValue: 'dark' }));
+    });
+    expect(document.documentElement.dataset.theme).toBe('light');
+  });
+
+  it('keeps the theme-color meta in sync', async () => {
+    mockMatchMedia(false);
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    meta.content = '#000000';
+    document.head.appendChild(meta);
+    renderApp();
+    expect(meta.content).toBe('#1d4ed8');
+    await userEvent.click(screen.getByRole('button', { name: 'Dark mode' }));
+    expect(meta.content).toBe('#0a1226');
+    meta.remove();
+  });
+
+  it('useTheme outside a provider throws in dev/test builds', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(() => render(<Probe />)).toThrow(/ThemeProvider/);
+    spy.mockRestore();
   });
 
   it('works without matchMedia', () => {

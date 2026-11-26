@@ -1,12 +1,6 @@
 import type { ReactNode } from 'react';
-import { Logo } from './Logo';
 
-/** Centered branded wrapper for loading / redirecting / error screens. */
+/** Centered wrapper for loading / redirecting / error messages (rendered inside the app shell, which has the logo). */
 export function Splash({ children }: { children: ReactNode }) {
-  return (
-    <div className="splash">
-      <Logo size={56} showWordmark />
-      {children}
-    </div>
-  );
+  return <div className="splash">{children}</div>;
 }

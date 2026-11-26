@@ -19,7 +19,7 @@ export function ThemeToggle() {
       type="button"
       className="theme-toggle"
       aria-pressed={dark}
-      aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+      aria-label="Dark mode"
       title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
       onClick={toggleTheme}
     >

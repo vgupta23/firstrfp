@@ -49,7 +49,7 @@ export default function SurveyCreatorPanel({ json, readOnly, onChange }: Props) 
 
   // The Creator keeps its default light look inside a bordered "paper" container (see theme.css .creator-paper).
   return (
-    <div className="creator-paper">
+    <div className="creator-paper" data-theme="light">
       <SurveyCreatorComponent creator={creator} />
     </div>
   );

@@ -1,5 +1,5 @@
 /*
- * FirstRFP design tokens + component styles.
+* FirstRFP design tokens + component styles.
  * Palette: cool blue primary, deep-navy dark surfaces, slate neutrals, one warm SAND (dune) accent used sparingly.
  * Themes are selected by html[data-theme="light" | "dark"] (set early by /theme-init.js, then by ThemeProvider).
  * Text/UI colour pairs are checked for WCAG AA by src/theme/contrast.test.ts, so keep colour tokens as #rrggbb.
@@ -44,8 +44,7 @@
 }
 
 /* ---------- light ---------- */
-:root,
-html[data-theme="light"] {
+:root, [data-theme="light"] {
   color-scheme: light;
   --bg: #f3f7fc;
   --surface: #ffffff;
@@ -92,7 +91,7 @@ html[data-theme="light"] {
   --badge-neutral-bg: #e3eaf4;
 
   --hero-from: #1e3a8a;
-  --hero-to: #3b82f6;
+  --hero-to: #2563eb;
   --hero-text: #ffffff;
   --ridge-1: #93c5fd;
   --ridge-2: #60a5fa;
@@ -191,11 +190,11 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
-h1, h2, h3, h4 { line-height: 1.25; color: var(--text); letter-spacing: -0.01em; }
-h1 { font-size: 1.65rem; margin: 0 0 var(--space-4); }
-h2 { font-size: 1.3rem; }
-a { color: var(--link); text-underline-offset: 2px; }
-a:hover { color: var(--primary-bg-hover); }
+h1:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)), h2:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)), h3:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)), h4:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) { line-height: 1.25; color: var(--text); letter-spacing: -0.01em; }
+h1:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) { font-size: 1.65rem; margin: 0 0 var(--space-4); }
+h2:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) { font-size: 1.3rem; }
+a:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) { color: var(--link); text-underline-offset: 2px; }
+a:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)):hover { color: var(--primary-bg-hover); }
 .muted { color: var(--text-muted); }
 hr { border: 0; border-top: 1px solid var(--border); }
 :focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: var(--focus-ring-offset); }
@@ -256,17 +255,16 @@ hr { border: 0; border-top: 1px solid var(--border); }
 .public-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); padding: var(--space-5); margin-top: calc(-1 * var(--space-5)); position: relative; }
 .public-wrap { min-height: 100vh; }
 .public-wrap .hero-lg { margin-bottom: 0; }
-.public-brand { display: flex; justify-content: center; padding: var(--space-4) var(--space-4) 0; }
 
 .splash { display: grid; justify-items: center; gap: var(--space-3); text-align: center; padding: var(--space-6) var(--space-4); }
 .splash p { margin: 0; }
 
 @media (max-width: 640px) {
-  .layout { grid-template-columns: 1fr; }
-  .sidenav { border-right: 0; border-bottom: 1px solid var(--border); }
-  .topbar { padding: var(--space-2) var(--space-3); }
-  .content { padding: 0 var(--space-3) var(--space-5); }
-  .hero { margin: 0 calc(-1 * var(--space-3)) var(--space-4); }
+.layout { grid-template-columns: 1fr; }
+.sidenav { border-right: 0; border-bottom: 1px solid var(--border); }
+.topbar { padding: var(--space-2) var(--space-3); }
+.content { padding: 0 var(--space-3) var(--space-5); }
+.hero { margin: 0 calc(-1 * var(--space-3)) var(--space-4); }
 }
 
 /* ---------- logo ---------- */
@@ -276,12 +274,9 @@ hr { border: 0; border-top: 1px solid var(--border); }
 .logo-name { font-weight: 800; font-size: 1.25rem; letter-spacing: -0.02em; color: var(--logo-name); }
 .logo-rfp { color: var(--logo-rfp); }
 .logo-tagline { font-size: 0.7rem; color: var(--text-muted); letter-spacing: 0.01em; }
-.logo-inverse .logo-name { color: #fff; }
-.logo-inverse .logo-rfp { color: var(--sand-200); }
-.logo-inverse .logo-tagline { color: rgba(255, 255, 255, 0.85); }
 
 /* ---------- buttons ---------- */
-button, .btn {
+button:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) {
   font: inherit;
   cursor: pointer;
   padding: 0.4rem 0.9rem;
@@ -291,37 +286,34 @@ button, .btn {
   color: var(--text);
   transition: background var(--transition), border-color var(--transition), color var(--transition), box-shadow var(--transition);
 }
-button:hover:not(:disabled) { background: var(--surface-2); }
-button[type='submit'], .btn-primary {
+button:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)):hover:not(:disabled) { background: var(--surface-2); }
+button:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *))[type='submit'] {
   background: var(--primary-bg);
   border-color: var(--primary-bg);
   color: var(--on-primary);
   font-weight: 600;
 }
-button[type='submit']:hover:not(:disabled), .btn-primary:hover:not(:disabled) { background: var(--primary-bg-hover); border-color: var(--primary-bg-hover); }
-.btn-secondary { background: var(--surface); }
-.btn-danger, button[aria-label^='Delete'], button.danger {
+button:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *))[type='submit']:hover:not(:disabled) { background: var(--primary-bg-hover); border-color: var(--primary-bg-hover); }
+button:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *))[aria-label^='Delete'] {
   background: transparent;
   border-color: var(--danger-solid);
   color: var(--danger-fg);
 }
-.btn-danger:hover:not(:disabled), button[aria-label^='Delete']:hover:not(:disabled), button.danger:hover:not(:disabled) {
+button:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *))[aria-label^='Delete']:hover:not(:disabled) {
   background: var(--danger-solid);
   color: var(--on-danger);
 }
-.btn-ghost { background: transparent; border-color: transparent; color: var(--link); }
-.btn-ghost:hover:not(:disabled) { background: var(--surface-2); }
-button:disabled { cursor: not-allowed; color: var(--text-disabled); background: var(--surface-2); border-color: var(--border); box-shadow: none; font-weight: inherit; }
-button.link { background: none; border: 0; padding: 0; color: var(--link); text-decoration: underline; font: inherit; border-radius: var(--radius-sm); }
-button.link:hover:not(:disabled) { background: none; color: var(--primary-bg-hover); }
-button.link:disabled { color: var(--text-disabled); background: none; }
+button:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)):disabled { cursor: not-allowed; color: var(--text-disabled); background: var(--surface-2); border-color: var(--border); box-shadow: none; font-weight: inherit; }
+button:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)).link { background: none; border: 0; padding: 0; color: var(--link); text-decoration: underline; font: inherit; border-radius: var(--radius-sm); }
+button:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)).link:hover:not(:disabled) { background: none; color: var(--primary-bg-hover); }
+button:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)).link:disabled { color: var(--text-disabled); background: none; }
 
 .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; padding: 0; border-radius: 50%; }
 .theme-toggle svg { width: 1.2rem; height: 1.2rem; }
 .theme-toggle .icon-sun { color: var(--accent-text); }
 
 /* ---------- forms ---------- */
-input, select, textarea {
+input:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)), select:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)), textarea:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) {
   font: inherit;
   color: var(--text);
   background: var(--input-bg);
@@ -331,15 +323,15 @@ input, select, textarea {
   max-width: 100%;
   transition: border-color var(--transition), box-shadow var(--transition);
 }
-input:hover, select:hover, textarea:hover { border-color: var(--link); }
-input:focus-visible, select:focus-visible, textarea:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 0; }
-input:disabled, select:disabled, textarea:disabled { color: var(--text-disabled); background: var(--surface-2); cursor: not-allowed; }
-input[aria-invalid='true'], select[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: var(--danger-solid); }
-input[type='checkbox'], input[type='radio'] { accent-color: var(--primary-bg); }
-label { color: var(--text); }
+input:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)):hover, select:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)):hover, textarea:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)):hover { border-color: var(--link); }
+input:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)):focus-visible, select:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)):focus-visible, textarea:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)):focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 0; }
+input:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)):disabled, select:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)):disabled, textarea:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)):disabled { color: var(--text-disabled); background: var(--surface-2); cursor: not-allowed; }
+input:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *))[aria-invalid='true'], select:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *))[aria-invalid='true'], textarea:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *))[aria-invalid='true'] { border-color: var(--danger-solid); }
+input:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *))[type='checkbox'], input:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *))[type='radio'] { accent-color: var(--primary-bg); }
+label:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) { color: var(--text); }
 .field { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-3); max-width: 32rem; }
-fieldset { margin: var(--space-4) 0; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
-legend { padding: 0 var(--space-2); font-weight: 600; }
+fieldset:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) { margin: var(--space-4) 0; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+legend:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) { padding: 0 var(--space-2); font-weight: 600; }
 .toolbar { display: flex; gap: var(--space-3); align-items: center; margin: var(--space-3) 0; flex-wrap: wrap; }
 .row { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; margin: var(--space-2) 0; }
 .owner-row { align-items: flex-start; }
@@ -378,26 +370,27 @@ legend { padding: 0 var(--space-2); font-weight: 600; }
 .badge-closed, .badge-response-withdrawn { background: var(--badge-neutral-bg); color: var(--badge-neutral-fg); border-color: var(--border); }
 
 /* ---------- tabs ---------- */
-[role='tablist'] { display: flex; gap: 2px; flex-wrap: wrap; margin: var(--space-3) 0; }
-[role='tab'] { border-radius: var(--radius-md) var(--radius-md) 0 0; border: 1px solid var(--border-strong); }
-[role='tab'][aria-selected='true'] { background: var(--tab-active-bg); border-color: var(--tab-active-bg); color: var(--on-primary); font-weight: 600; }
-[role='tab'][aria-selected='true']:hover:not(:disabled) { background: var(--primary-bg-hover); }
+[role='tablist']:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) { display: flex; gap: 2px; flex-wrap: wrap; margin: var(--space-3) 0; }
+[role='tab']:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) { border-radius: var(--radius-md) var(--radius-md) 0 0; border: 1px solid var(--border-strong); }
+[role='tab']:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *))[aria-selected='true'] { background: var(--tab-active-bg); border-color: var(--tab-active-bg); color: var(--on-primary); font-weight: 600; }
+[role='tab']:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *))[aria-selected='true']:hover:not(:disabled) { background: var(--primary-bg-hover); }
 
 /* ---------- tables ---------- */
-table { border-collapse: separate; border-spacing: 0; width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
-th, td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); }
-th { background: var(--surface-2); font-weight: 600; position: sticky; top: 0; }
-tbody tr:nth-child(even) { background: var(--row-zebra); }
-tbody tr:hover { background: var(--row-hover); }
-tbody tr:last-child td { border-bottom: 0; }
+table:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) { border-collapse: separate; border-spacing: 0; width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+th:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)), td:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); }
+th:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) { background: var(--surface-2); font-weight: 600; position: sticky; top: 0; }
+tbody:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) tr:nth-child(even) { background: var(--row-zebra); }
+tbody:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) tr:hover { background: var(--row-hover); }
+tbody:where(:not([class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]):not(:where(.creator-paper, .survey-respond, .response-viewer, [class*="svc-"], [class*="sd-"], [class*="sjs-"], [class*="sv-"], [class*="spg-"]) *)) tr:last-child td { border-bottom: 0; }
 
 /* ---------- misc ---------- */
 .bank-list, ul.plain { list-style: none; padding: 0; margin: 0; }
 .timeline { padding-left: var(--space-5); }
 .addendum-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: var(--space-2) 0; }
 .survey-respond, .response-viewer { border-radius: var(--radius-lg); overflow: hidden; }
-.creator-paper { border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: #ffffff; color-scheme: light; overflow: hidden; box-shadow: var(--shadow-md); }
+/* Always light: the element carries data-theme="light", so every token inside resolves to the light palette. */
+.creator-paper { border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); color-scheme: light; overflow: hidden; box-shadow: var(--shadow-md); }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
+*, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

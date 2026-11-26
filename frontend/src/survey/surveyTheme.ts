@@ -1,6 +1,6 @@
 import type { Model } from 'survey-core';
 import { DefaultDark, DefaultLight } from 'survey-core/themes';
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { useTheme, type Theme } from '../theme/ThemeProvider';
 
 /**
@@ -24,7 +24,8 @@ export function surveyThemeFor(theme: Theme) {
 /** Re-applies the matching SurveyJS theme whenever the app theme changes. */
 export function useSurveyTheme(model: Model): void {
   const { theme } = useTheme();
-  useEffect(() => {
+  // Layout effect: the theme lands before first paint, so a dark page never flashes a light survey.
+  useLayoutEffect(() => {
     // The theme object types are looser than ITheme's optional fields; applyTheme only reads known keys.
     model.applyTheme(surveyThemeFor(theme) as Parameters<Model['applyTheme']>[0]);
   }, [model, theme]);

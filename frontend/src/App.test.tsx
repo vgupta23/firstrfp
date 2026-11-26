@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import { ThemeProvider } from './theme/ThemeProvider';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from './App';
@@ -14,9 +15,9 @@ function renderAt(path: string, roles: string[]) {
   return render(
     <WithAuth value={authValue(roles)}>
       <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter future={routerFuture} initialEntries={[path]}>
+        <ThemeProvider><MemoryRouter future={routerFuture} initialEntries={[path]}>
           <AppRoutes />
-        </MemoryRouter>
+        </MemoryRouter></ThemeProvider>
       </QueryClientProvider>
     </WithAuth>,
   );
@@ -56,9 +57,9 @@ describe('routes and nav', () => {
   it('shows no log out button without a user', () => {
     render(
       <WithAuth value={authValue(null)}>
-        <MemoryRouter future={routerFuture} initialEntries={['/register']}>
+        <ThemeProvider><MemoryRouter future={routerFuture} initialEntries={['/register']}>
           <AppRoutes />
-        </MemoryRouter>
+        </MemoryRouter></ThemeProvider>
       </WithAuth>,
     );
     expect(screen.queryByRole('button', { name: /log out/i })).not.toBeInTheDocument();

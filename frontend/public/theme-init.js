@@ -16,4 +16,10 @@
     }
   }
   document.documentElement.setAttribute('data-theme', theme);
+  try {
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0a1226' : '#1d4ed8');
+  } catch (e) {
+    /* cosmetic only */
+  }
 })();

@@ -1,4 +1,5 @@
 import { StrictMode } from 'react';
+import { ThemeProvider } from '../theme/ThemeProvider';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -39,6 +40,7 @@ describe('SurveyRespond file handlers', () => {
       <StrictMode>
         <SurveyRespond rfiId="r1" surveyJson={SURVEY} answersJson="{}" readOnly={false} onChange={() => undefined} />
       </StrictMode>,
+      { wrapper: ThemeProvider },
     );
     await user.click((await screen.findAllByText(/select file/i))[0]);
     const file = new File(['%PDF-'], 'a.pdf', { type: 'application/pdf' });
@@ -51,7 +53,7 @@ describe('SurveyRespond file handlers', () => {
   it('removing a file that was never saved deletes it; a saved one only after the next save', async () => {
     const user = userEvent.setup();
     const props = { rfiId: 'r1', surveyJson: SURVEY, answersJson: JSON.stringify(answers), readOnly: false, onChange: () => undefined };
-    const { rerender } = render(<SurveyRespond {...props} savedAnswersJson={JSON.stringify(answers)} />);
+    const { rerender } = render(<SurveyRespond {...props} savedAnswersJson={JSON.stringify(answers)} />, { wrapper: ThemeProvider });
     await user.click((await screen.findAllByTitle(/remove this file/i))[0]);
     await new Promise((r) => setTimeout(r, 50));
     expect(api.deleteResponseFile).not.toHaveBeenCalled(); // the saved response still refers to it
@@ -65,6 +67,7 @@ describe('SurveyRespond file handlers', () => {
     const props = { rfiId: 'r1', surveyJson: SURVEY, answersJson: JSON.stringify(answers), readOnly: false, onChange: () => undefined };
     const { rerender } = render(
       <SurveyRespond {...props} savedAnswersJson={JSON.stringify(answers)} submittedAnswersJson={JSON.stringify(answers)} />,
+      { wrapper: ThemeProvider },
     );
     await user.click((await screen.findAllByTitle(/remove this file/i))[0]);
     // the draft no longer refers to it but the submitted version does

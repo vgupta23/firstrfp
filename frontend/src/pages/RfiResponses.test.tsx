@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
+import { ThemeProvider } from '../theme/ThemeProvider';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -57,12 +58,12 @@ function wrap(ui: React.ReactNode, roles: string[] = ['legal_role'], path = '/rf
   return render(
     <WithAuth value={authValue(roles)}>
       <QueryClientProvider client={qc}>
-        <MemoryRouter future={routerFuture} initialEntries={[path]}>
+        <ThemeProvider><MemoryRouter future={routerFuture} initialEntries={[path]}>
           <Routes>
             <Route path="/rfis/:id/responses" element={ui} />
             <Route path="/rfis" element={ui} />
           </Routes>
-        </MemoryRouter>
+        </MemoryRouter></ThemeProvider>
       </QueryClientProvider>
     </WithAuth>,
   );
@@ -191,7 +192,9 @@ describe('ResponseViewer', () => {
       completedHtml: EVIL,
       elements: [{ type: 'comment', name: 'q1', title: EVIL }],
     });
-    const { container } = render(<ResponseViewer surveyJson={json} answersJson={JSON.stringify({ q1: EVIL })} />);
+    const { container } = render(<ResponseViewer surveyJson={json} answersJson={JSON.stringify({ q1: EVIL })} />, {
+      wrapper: ThemeProvider,
+    });
     expect(await screen.findByDisplayValue(EVIL)).toBeInTheDocument();
     expect(container.textContent).toContain(EVIL);
     expect(container.querySelector('img')).toBeNull();

@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { ThemeProvider } from '../../theme/ThemeProvider';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,9 +17,9 @@ type User = ReturnType<typeof userEvent.setup>;
 
 function renderRegister() {
   return render(
-    <MemoryRouter future={routerFuture}>
+    <ThemeProvider><MemoryRouter future={routerFuture}>
       <Register />
-    </MemoryRouter>,
+    </MemoryRouter></ThemeProvider>,
   );
 }
 

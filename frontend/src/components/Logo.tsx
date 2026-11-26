@@ -4,14 +4,12 @@ interface Props {
   /** Pixel size of the square mark. */
   size?: number;
   showWordmark?: boolean;
-  /** 'inverse' = light wordmark for use on the blue hero strips. */
-  variant?: 'default' | 'inverse';
 }
 
 export const TAGLINE = 'Where buyers and suppliers meet';
 
 /** FirstRFP mark: layered dune ridges under a sand sun, in a rounded badge. Colours come from theme.css variables. */
-export function Logo({ size = 36, showWordmark = false, variant = 'default' }: Props) {
+export function Logo({ size = 36, showWordmark = false }: Props) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const sky = `sky${uid}`;
   const clip = `clip${uid}`;
@@ -21,10 +19,9 @@ export function Logo({ size = 36, showWordmark = false, variant = 'default' }: P
       viewBox="0 0 64 64"
       width={size}
       height={size}
-      role="img"
-      aria-label="FirstRFP"
+      {...(showWordmark ? { 'aria-hidden': true } : { role: 'img', 'aria-label': 'FirstRFP' })}
     >
-      <title>FirstRFP</title>
+      {!showWordmark && <title>FirstRFP</title>}
       <defs>
         <linearGradient id={sky} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" style={{ stopColor: 'var(--logo-sky-top, #0f2557)' }} />
@@ -44,7 +41,7 @@ export function Logo({ size = 36, showWordmark = false, variant = 'default' }: P
     </svg>
   );
   return (
-    <span className={`logo${variant === 'inverse' ? ' logo-inverse' : ''}`}>
+    <span className="logo">
       {mark}
       {showWordmark && (
         <span className="logo-text">

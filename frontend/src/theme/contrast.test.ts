@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 const css = readFileSync('src/styles/theme.css', 'utf8');
 
 function block(theme: 'light' | 'dark'): Record<string, string> {
-  const re = new RegExp(`html\\[data-theme="${theme}"\\][^{]*\\{([^}]*)\\}`);
+  const re = new RegExp(`\\[data-theme="${theme}"\\][^{]*\\{([^}]*)\\}`);
   const m = re.exec(css);
   if (!m) throw new Error(`no ${theme} block`);
   const vars: Record<string, string> = {};
@@ -32,7 +32,16 @@ const PAIRS: Array<[string, string, number]> = [
   ['--text', '--surface-2', 4.5],
   ['--text-muted', '--bg', 4.5],
   ['--text-muted', '--surface', 4.5],
+  // Disabled controls are exempt from WCAG 1.4.3; held to the 3:1 large-text/UI threshold anyway.
   ['--text-disabled', '--surface', 3],
+  ['--text-disabled', '--surface-2', 3], // disabled button label on its background
+  // Hero strip text (white on the gradient, both ends) and the logo wordmark/tagline.
+  ['--hero-text', '--hero-from', 4.5],
+  ['--hero-text', '--hero-to', 4.5],
+  ['--logo-name', '--surface', 4.5],
+  ['--logo-name', '--bg', 4.5],
+  ['--logo-rfp', '--surface', 4.5],
+  ['--logo-rfp', '--bg', 4.5],
   ['--link', '--bg', 4.5],
   ['--link', '--surface', 4.5],
   ['--on-primary', '--primary-bg', 4.5],
@@ -71,9 +80,10 @@ describe.each(['light', 'dark'] as const)('contrast (%s)', (theme) => {
 
 describe('theme.css structure', () => {
   it('sets color-scheme per theme and has a primary scale', () => {
-    expect(block('light')['color-scheme']).toBeUndefined(); // declared as a property, checked below
-    expect(css).toMatch(/html\[data-theme="light"\][^{]*\{[^}]*color-scheme:\s*light/);
-    expect(css).toMatch(/html\[data-theme="dark"\][^{]*\{[^}]*color-scheme:\s*dark/);
+    expect(css).toMatch(/\[data-theme="light"\][^{]*\{[^}]*color-scheme:\s*light/);
+    expect(css).toMatch(/\[data-theme="dark"\][^{]*\{[^}]*color-scheme:\s*dark/);
+    // Any subtree marked data-theme=light (the Creator paper) gets the light palette, not just <html>.
+    expect(css).toMatch(/:root,\s*\[data-theme="light"\]\s*\{/);
     for (const n of [50, 100, 200, 300, 400, 500, 600, 700, 800, 900]) expect(css).toContain(`--primary-${n}:`);
   });
 });
