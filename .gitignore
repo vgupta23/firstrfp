@@ -16,3 +16,4 @@ local-defaults/
 frontend/e2e/.env.local
 frontend/test-results/
 frontend/playwright-report/
+keycloak/generated/

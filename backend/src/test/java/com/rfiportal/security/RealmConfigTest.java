@@ -11,14 +11,14 @@ import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-/** Structure of keycloak/rfi-realm.json (the behaviour against a real Keycloak is in KeycloakRealmIT). */
+/** Structure of keycloak/rfi-realm.template.json (the behaviour against a real Keycloak is in KeycloakRealmIT). */
 class RealmConfigTest {
 
     static JsonNode realm;
 
     @BeforeAll
     static void load() throws Exception {
-        realm = new ObjectMapper().readTree(new File("../keycloak/rfi-realm.json"));
+        realm = new ObjectMapper().readTree(new File("../keycloak/rfi-realm.template.json"));
     }
 
     private static List<JsonNode> list(JsonNode array) {
@@ -117,14 +117,20 @@ class RealmConfigTest {
     }
 
     @Test
-    void seededInternalUsersHaveATotpCredentialAndVendorDoesNot() {
+    void templateHasNoSeededUsersAndNoSecrets() throws Exception {
+        // only service-account users (no credentials) are structural; the seeded accounts are generated per install
         for (JsonNode u : list(realm.path("users"))) {
-            String name = u.path("username").asText();
-            boolean hasOtp = list(u.path("credentials")).stream().anyMatch(c -> "otp".equals(c.path("type").asText()));
-            switch (name) {
-                case "sme", "legal", "admin" -> assertThat(hasOtp).as(name).isTrue();
-                case "vendor" -> assertThat(hasOtp).as(name).isFalse();
-                default -> { }
+            assertThat(u.path("username").asText()).startsWith("service-account-");
+            assertThat(u.has("credentials")).isFalse();
+        }
+        JsonNode backend = list(realm.path("clients")).stream()
+                .filter(c -> "rfi-portal-backend".equals(c.path("clientId").asText())).findFirst().orElseThrow();
+        assertThat(backend.path("secret").asText()).isEqualTo("__RFI_BACKEND_CLIENT_SECRET__");
+        String raw = java.nio.file.Files.readString(new File("../keycloak/rfi-realm.template.json").toPath());
+        assertThat(raw).contains("__RFI_BACKEND_CLIENT_SECRET__").doesNotContain("secretData").doesNotContain("\"otp\"");
+        for (JsonNode c : list(realm.path("clients"))) {
+            if (c.has("secret")) {
+                assertThat(c.path("secret").asText()).startsWith("__").endsWith("__");
             }
         }
     }

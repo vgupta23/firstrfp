@@ -59,7 +59,7 @@
       "serviceAccountsEnabled": true,
       "standardFlowEnabled": false,
       "clientAuthenticatorType": "client-secret",
-      "secret": "REDACTED-SECRET"
+      "secret": "__RFI_BACKEND_CLIENT_SECRET__"
     },
     {
       "clientId": "admin-cli",
@@ -75,100 +75,6 @@
     }
   ],
   "users": [
-    {
-      "username": "sme",
-      "email": "sme@example.com",
-      "firstName": "Sme",
-      "lastName": "Dev",
-      "enabled": true,
-      "emailVerified": true,
-      "credentials": [
-        {
-          "type": "password",
-          "userLabel": "dev seed (password: 'password')",
-          "secretData": "{\"value\": \"REDACTED-SECRET\", \"salt\": \"REDACTED-SECRET\", \"additionalParameters\": {}}",
-          "credentialData": "{\"hashIterations\": 210000, \"algorithm\": \"pbkdf2-sha512\", \"additionalParameters\": {}}"
-        },
-        {
-          "type": "otp",
-          "userLabel": "DEV ONLY fixed authenticator",
-          "secretData": "{\"value\": \"REDACTED-SECRET\"}",
-          "credentialData": "{\"subType\": \"totp\", \"digits\": 6, \"counter\": 0, \"period\": 30, \"algorithm\": \"HmacSHA1\"}"
-        }
-      ],
-      "realmRoles": [
-        "sme_role"
-      ]
-    },
-    {
-      "username": "legal",
-      "email": "legal@example.com",
-      "firstName": "Legal",
-      "lastName": "Dev",
-      "enabled": true,
-      "emailVerified": true,
-      "credentials": [
-        {
-          "type": "password",
-          "userLabel": "dev seed (password: 'password')",
-          "secretData": "{\"value\": \"REDACTED-SECRET\", \"salt\": \"REDACTED-SECRET\", \"additionalParameters\": {}}",
-          "credentialData": "{\"hashIterations\": 210000, \"algorithm\": \"pbkdf2-sha512\", \"additionalParameters\": {}}"
-        },
-        {
-          "type": "otp",
-          "userLabel": "DEV ONLY fixed authenticator",
-          "secretData": "{\"value\": \"REDACTED-SECRET\"}",
-          "credentialData": "{\"subType\": \"totp\", \"digits\": 6, \"counter\": 0, \"period\": 30, \"algorithm\": \"HmacSHA1\"}"
-        }
-      ],
-      "realmRoles": [
-        "legal_role"
-      ]
-    },
-    {
-      "username": "vendor",
-      "email": "vendor@example.com",
-      "firstName": "Vendor",
-      "lastName": "Dev",
-      "enabled": true,
-      "emailVerified": true,
-      "credentials": [
-        {
-          "type": "password",
-          "userLabel": "dev seed (password: 'password')",
-          "secretData": "{\"value\": \"REDACTED-SECRET\", \"salt\": \"REDACTED-SECRET\", \"additionalParameters\": {}}",
-          "credentialData": "{\"hashIterations\": 210000, \"algorithm\": \"pbkdf2-sha512\", \"additionalParameters\": {}}"
-        }
-      ],
-      "realmRoles": [
-        "vendor_role"
-      ]
-    },
-    {
-      "username": "admin",
-      "email": "admin@example.com",
-      "firstName": "Admin",
-      "lastName": "Dev",
-      "enabled": true,
-      "emailVerified": true,
-      "credentials": [
-        {
-          "type": "password",
-          "userLabel": "dev seed (password: 'password')",
-          "secretData": "{\"value\": \"REDACTED-SECRET\", \"salt\": \"REDACTED-SECRET\", \"additionalParameters\": {}}",
-          "credentialData": "{\"hashIterations\": 210000, \"algorithm\": \"pbkdf2-sha512\", \"additionalParameters\": {}}"
-        },
-        {
-          "type": "otp",
-          "userLabel": "DEV ONLY fixed authenticator",
-          "secretData": "{\"value\": \"REDACTED-SECRET\"}",
-          "credentialData": "{\"subType\": \"totp\", \"digits\": 6, \"counter\": 0, \"period\": 30, \"algorithm\": \"HmacSHA1\"}"
-        }
-      ],
-      "realmRoles": [
-        "admin_role"
-      ]
-    },
     {
       "username": "service-account-rfi-portal-backend",
       "enabled": true,

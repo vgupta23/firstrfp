@@ -21,7 +21,7 @@ export function loadE2eEnv(): void {
   if (missing.length > 0) {
     throw new Error(
       `Missing e2e environment variables: ${missing.join(', ')}. ` +
-        'Copy frontend/e2e/.env.example to frontend/e2e/.env.local and fill in the values (see README, "End-to-end tests").',
+        'Run scripts/gen-env.sh, which writes frontend/e2e/.env.local (see README, "End-to-end tests").',
     );
   }
 }

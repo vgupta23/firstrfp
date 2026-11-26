@@ -4,7 +4,7 @@ spring:
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/rfi}
     username: ${DB_USER:rfi}
-    password: ${DB_PASSWORD:rfi}
+    password: ${DB_PASSWORD:}
   jpa:
     hibernate:
       ddl-auto: validate
@@ -91,7 +91,7 @@ rfi:
     max-stream-bytes: 27262976
     total-timeout-ms: 120000
   crypto:
-    # required: base64 32-byte key (env RFI_CRYPTO_KEY); the 'dev' profile supplies a dev-only one
+    # required: base64 32-byte key (env RFI_CRYPTO_KEY); there is no default; for local runs source .env (scripts/gen-env.sh)
     key: ${RFI_CRYPTO_KEY:}
   registration:
     rate-limit:
@@ -109,5 +109,5 @@ keycloak:
     base-url: ${KEYCLOAK_ADMIN_BASE_URL:http://localhost:8180}
     realm: ${KEYCLOAK_ADMIN_REALM:rfi}
     client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:rfi-portal-backend}
-    # required (env KEYCLOAK_ADMIN_CLIENT_SECRET); the 'dev' profile supplies the dev realm's secret
+    # required (env KEYCLOAK_ADMIN_CLIENT_SECRET); there is no default; for local runs source .env (scripts/gen-env.sh)
     client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}

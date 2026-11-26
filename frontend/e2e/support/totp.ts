@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const ALPHABET = 'ABCDEFGHIJKLM' + 'NOPQRSTUVWXYZ' + '234567';
 const STEP_MS = 30_000;
 
 function base32Decode(input: string): Buffer {

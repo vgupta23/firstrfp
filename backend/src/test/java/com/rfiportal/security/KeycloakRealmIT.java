@@ -24,13 +24,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
  * The imported realm against a real Keycloak (docker compose up -d keycloak mailpit; recreate the container after
- * changing keycloak/rfi-realm.json so it is re-imported). Drives the real browser login flow over HTTP:
+ * changing the realm template or the secrets, via scripts/gen-env.sh, so it is re-imported). Drives the real browser login flow over HTTP:
+ * set -a; source ../.env; set +a   # KC_IT_* written by scripts/gen-env.sh
  * ./mvnw test -Dtest.excluded.groups=none -Dgroups=keycloak -Dtest=KeycloakRealmIT
  */
 @Tag("keycloak")
@@ -38,7 +41,12 @@ class KeycloakRealmIT {
 
     static final String BASE = "http://localhost:8180";
     static final String REALM = BASE + "/admin/realms/rfi";
-    static final String DEV_TOTP_SECRET = "REDACTED-SECRET"; // keycloak/rfi-realm.json, DEV ONLY
+    // per-install secrets from the environment (scripts/gen-env.sh writes them to .env as KC_IT_*)
+    static final String SEED_PASSWORD = System.getenv("KC_IT_SEED_PASSWORD");
+    static final String TOTP_BASE32 = System.getenv("KC_IT_TOTP_SECRET_BASE32");
+    static final String ADMIN_PASSWORD = System.getenv("KC_IT_ADMIN_PASSWORD");
+    /** The raw TOTP secret the realm stores (the bytes behind the base32 string authenticator apps use). */
+    static final String DEV_TOTP_SECRET = TOTP_BASE32 == null ? null : new String(base32Decode(TOTP_BASE32), StandardCharsets.US_ASCII);
     static final String REDIRECT = "http://localhost:5173/callback";
     static final ObjectMapper JSON = new ObjectMapper();
     static final HttpClient ADMIN_HTTP = HttpClient.newHttpClient();
@@ -47,9 +55,12 @@ class KeycloakRealmIT {
 
     @BeforeAll
     static void waitForKeycloak() {
+        assumeTrue(SEED_PASSWORD != null && TOTP_BASE32 != null && ADMIN_PASSWORD != null,
+                "KC_IT_SEED_PASSWORD, KC_IT_TOTP_SECRET_BASE32 and KC_IT_ADMIN_PASSWORD are not set: run scripts/gen-env.sh, "
+                        + "then `set -a; source .env; set +a` before running the keycloak ITs");
         await().atMost(Duration.ofSeconds(180)).pollInterval(Duration.ofSeconds(2)).ignoreExceptions().until(() -> {
             adminToken = JSON.readTree(post(BASE + "/realms/master/protocol/openid-connect/token",
-                    "grant_type=password&client_id=admin-cli&username=admin&password=admin").body()).path("access_token").asText();
+                    "grant_type=password&client_id=admin-cli&username=admin&password=" + enc(ADMIN_PASSWORD)).body()).path("access_token").asText();
             return !adminToken.isEmpty() && admin("GET", "/").statusCode() == 200;
         });
     }
@@ -78,6 +89,21 @@ class KeycloakRealmIT {
         HttpResponse<String> r = admin("GET", path);
         assertThat(r.statusCode()).as(path).isEqualTo(200);
         return JSON.readTree(r.body());
+    }
+
+    static byte[] base32Decode(String in) {
+        String alphabet = "ABCDEFGHIJKLM" + "NOPQRSTUVWXYZ" + "234567";
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        int buffer = 0, bits = 0;
+        for (char c : in.replace("=", "").toUpperCase().toCharArray()) {
+            buffer = (buffer << 5) | alphabet.indexOf(c);
+            bits += 5;
+            if (bits >= 8) {
+                out.write((buffer >> (bits - 8)) & 0xff);
+                bits -= 8;
+            }
+        }
+        return out.toByteArray();
     }
 
     static String totp(String secret, long epochSeconds) throws Exception {
@@ -216,7 +242,7 @@ class KeycloakRealmIT {
         for (String client : List.of("admin-cli", "rfi-portal-spa")) {
             for (String user : List.of("sme", "legal", "admin")) {
                 HttpResponse<String> r = post(BASE + "/realms/rfi/protocol/openid-connect/token",
-                        "grant_type=password&client_id=" + client + "&username=" + user + "&password=password");
+                        "grant_type=password&client_id=" + client + "&username=" + user + "&password=" + enc(SEED_PASSWORD));
                 assertThat(r.statusCode()).as(client + "/" + user + ": " + r.body()).isGreaterThanOrEqualTo(400);
                 assertThat(r.body()).doesNotContain("access_token");
             }
@@ -229,7 +255,7 @@ class KeycloakRealmIT {
     void smeMustPresentTheSeededTotp_wrongCodeIsRejected() throws Exception {
         HttpClient client = browser();
         String v = verifier();
-        Outcome afterPassword = loginWithPassword(client, v, "sme", "password");
+        Outcome afterPassword = loginWithPassword(client, v, "sme", SEED_PASSWORD);
         assertThat(afterPassword.code()).as("no code before OTP").isNull();
         assertThat(afterPassword.asksForOtp()).isTrue();
 
@@ -249,7 +275,7 @@ class KeycloakRealmIT {
         for (String user : List.of("legal", "admin")) {
             HttpClient client = browser();
             String v = verifier();
-            Outcome afterPassword = loginWithPassword(client, v, user, "password");
+            Outcome afterPassword = loginWithPassword(client, v, user, SEED_PASSWORD);
             assertThat(afterPassword.asksForOtp()).as(user).isTrue();
             Outcome ok = submitOtp(client, afterPassword, totp(DEV_TOTP_SECRET, System.currentTimeMillis() / 1000));
             assertThat(ok.code()).as(user).isNotNull();
@@ -260,7 +286,7 @@ class KeycloakRealmIT {
     void vendorSignsInWithPasswordOnly() throws Exception {
         HttpClient client = browser();
         String v = verifier();
-        Outcome o = loginWithPassword(client, v, "vendor", "password");
+        Outcome o = loginWithPassword(client, v, "vendor", SEED_PASSWORD);
         assertThat(o.code()).isNotNull();
         assertThat(tokenPayload(o.code(), v).path("realm_access").path("roles").toString()).contains("vendor_role");
     }

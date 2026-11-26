@@ -11,6 +11,8 @@ import com.rfiportal.keycloak.KeycloakUserInfo;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,7 @@ import org.springframework.web.client.RestClient;
 
 /**
  * Runs against the dockerised dev stack (docker compose up -d keycloak mailpit); excluded from the default build.
+ * set -a; source ../.env; set +a   # KC_IT_* written by scripts/gen-env.sh
  * ./mvnw test -Dtest.excluded.groups=none -Dgroups=keycloak -Dtest=KeycloakAdminClientIT
  */
 @Tag("keycloak")
@@ -30,7 +33,10 @@ class KeycloakAdminClientIT {
 
     @BeforeAll
     static void waitForKeycloak() {
-        client = new KeycloakAdminClientImpl(BASE, "rfi", "rfi-portal-backend", "REDACTED-SECRET");
+        String secret = System.getenv("KC_IT_CLIENT_SECRET");
+        assumeTrue(secret != null && !secret.isBlank(), "KC_IT_CLIENT_SECRET is not set: run scripts/gen-env.sh, then "
+                + "`set -a; source .env; set +a` before running the keycloak ITs");
+        client = new KeycloakAdminClientImpl(BASE, "rfi", "rfi-portal-backend", secret);
         await().atMost(Duration.ofSeconds(120)).pollInterval(Duration.ofSeconds(2)).ignoreExceptions()
                 .until(() -> client.findUserByEmail("nobody@example.com") != null);
     }
