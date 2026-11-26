@@ -11,3 +11,5 @@ build/
 .DS_Store
 backend/data/
 .env
+DEFAULTS.md
+local-defaults/
