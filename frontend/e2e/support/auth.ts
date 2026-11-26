@@ -13,8 +13,8 @@ export interface LoginOptions {
 export async function loginAs(page: Page, username: string, opts: LoginOptions = {}): Promise<void> {
   await page.goto('/');
   // either the login form, or (an SSO session already exists) the SPA shell
-  await page.locator('#username, .topbar').first().waitFor({ timeout: 30_000 });
-  if (await page.locator('.topbar').isVisible()) return;
+  await page.locator('#username, .topbar-email').first().waitFor({ timeout: 30_000 });
+  if (await page.locator('.topbar-email').isVisible()) return;
   await page.locator('#username').fill(username);
   await page.locator('#password').fill(opts.password ?? env('E2E_SEED_PASSWORD'));
   await page.locator('#kc-login').click();
@@ -23,7 +23,7 @@ export async function loginAs(page: Page, username: string, opts: LoginOptions =
     await page.locator('#otp').fill(await nextCode(env('E2E_TOTP_SECRET_BASE32'), username));
     await page.locator('#kc-login').click();
   }
-  await expect(page.locator('.topbar')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.topbar-email')).toBeVisible({ timeout: 30_000 });
   await expect(page).toHaveURL(new RegExp(`^${env('E2E_BASE_URL').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
 }
 
