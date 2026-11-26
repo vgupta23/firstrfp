@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../App';
 import { ApiError } from '../../api/client';
 import * as vendorApi from '../../api/vendor';
+import * as attachmentsApi from '../../api/attachments';
+import { saveBlob } from '../../components/saveBlob';
 import type { ResponseSummary, VendorProfile, VendorRfi, VendorStatus } from '../../api/vendor';
 import { authValue, WithAuth } from '../../auth/testUtils';
 import { formatLocal } from '../../components/formatDate';
@@ -23,6 +25,15 @@ vi.mock('../../api/vendor', async (orig) => ({
   saveVendorResponse: vi.fn(),
   listVendorResponses: vi.fn(),
 }));
+
+vi.mock('../../api/attachments', async (orig) => ({
+  ...(await orig<typeof import('../../api/attachments')>()),
+  listRfiAttachments: vi.fn(() => Promise.resolve([])),
+  downloadAttachment: vi.fn(),
+  uploadResponseFile: vi.fn(),
+}));
+
+vi.mock('../../components/saveBlob', () => ({ saveBlob: vi.fn() }));
 
 const EVIL = '<img src=x onerror=alert(1)>';
 
@@ -465,5 +476,62 @@ describe('Respond', () => {
     vi.mocked(vendorApi.getVendorRfi).mockRejectedValue(new ApiError(404, 'RFI not found'));
     renderAt('/vendor/rfis/zzz');
     expect(await screen.findByRole('alert')).toHaveTextContent(/not available/i);
+  });
+});
+
+describe('Respond attachments', () => {
+  const FILE_ID = '6f1c2d3e-0000-4000-8000-000000000001';
+
+  it('lists the RFI attachments read-only and downloads through the authenticated client', async () => {
+    const blob = new Blob(['x']);
+    vi.mocked(vendorApi.getVendorRfi).mockResolvedValue(rfi());
+    vi.mocked(attachmentsApi.listRfiAttachments).mockResolvedValue([
+      { id: 'a1', name: 'Scope.pdf', size: 2048, contentType: 'application/pdf', createdAt: '2026-01-01T00:00:00Z' },
+    ]);
+    vi.mocked(attachmentsApi.downloadAttachment).mockResolvedValue(blob);
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    const user = userEvent.setup();
+    renderAt('/vendor/rfis/r1');
+    const list = await screen.findByRole('list', { name: 'Attached files' });
+    expect(within(list).getByText('(2.0 KB)')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Add a file/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Download Scope.pdf' }));
+    await waitFor(() => expect(attachmentsApi.downloadAttachment).toHaveBeenCalledWith('a1'));
+    await waitFor(() => expect(saveBlob).toHaveBeenCalledWith(blob, 'Scope.pdf'));
+    expect(attachmentsApi.listRfiAttachments).toHaveBeenCalledWith('r1');
+  });
+
+  it('a file question uploads through onUploadFiles and saves only attachment:<id> references', async () => {
+    vi.mocked(vendorApi.getVendorRfi).mockResolvedValue(
+      rfi({ surveyJson: JSON.stringify({ elements: [{ type: 'file', name: 'proof', title: 'Proof', storeDataAsText: true }] }) }),
+    );
+    vi.mocked(attachmentsApi.uploadResponseFile).mockResolvedValue({
+      fileId: FILE_ID,
+      name: 'proof.pdf',
+      size: 5,
+      contentType: 'application/pdf',
+    });
+    vi.mocked(attachmentsApi.downloadAttachment).mockResolvedValue(new Blob(['%PDF-']));
+    URL.createObjectURL = vi.fn(() => 'blob:preview');
+    URL.revokeObjectURL = vi.fn();
+    vi.mocked(vendorApi.saveVendorResponse).mockResolvedValue({
+      id: 'x', rfiId: 'r1', versionId: 'v', answersJson: '{}', submittedAt: '2026-02-01T10:00:00Z', updatedAt: '2026-02-01T10:00:00Z',
+    });
+    const user = userEvent.setup();
+    const { container } = renderAt('/vendor/rfis/r1');
+    await screen.findByText('Proof');
+    await waitFor(() => expect(container.querySelector('input[type="file"]')).not.toBeNull());
+    const file = new File(['%PDF-'], 'proof.pdf', { type: 'application/pdf' });
+    // SurveyJS attaches its change handler when the respondent presses its file-chooser button
+    await user.click((await screen.findAllByText(/select file/i))[0]);
+    await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, file);
+    await waitFor(() => expect(attachmentsApi.uploadResponseFile).toHaveBeenCalledWith('r1', file));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(vendorApi.saveVendorResponse).toHaveBeenCalledTimes(1));
+    const [, json] = vi.mocked(vendorApi.saveVendorResponse).mock.calls[0]!;
+    expect(JSON.parse(json)).toEqual({ proof: [{ name: 'proof.pdf', type: 'application/pdf', content: `attachment:${FILE_ID}` }] });
+    expect(json).not.toContain('data:');
   });
 });

@@ -48,3 +48,6 @@ th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var
 .banner-ok { background: #e3f5e8; border-color: #8fcba0; }
 .owner-row { align-items: flex-start; }
 fieldset { margin: 1rem 0; border: 1px solid var(--border); border-radius: 6px; }
+
+button.link { background: none; border: 0; padding: 0; color: #1a56db; text-decoration: underline; cursor: pointer; font: inherit; }
+button.link:disabled { color: #6b7280; cursor: default; }

@@ -8,6 +8,7 @@ import { RetryableLazy } from '../../components/RetryableLazy';
 import { Countdown } from '../../components/Countdown';
 import { formatLocal } from '../../components/formatDate';
 import { parseObject } from '../../components/surveyJson';
+import { AttachmentsPanel } from '../../components/AttachmentsPanel';
 
 const loadSurvey = () => import('../../components/SurveyRespond');
 
@@ -76,6 +77,7 @@ export function VendorRespond() {
         {r.rfiNumber} · Deadline: {formatLocal(r.closeAt)} <Countdown closeAt={r.closeAt} />
       </p>
       {r.description && <p>{r.description}</p>}
+      <AttachmentsPanel rfiId={id} canEdit={false} />
       {readOnly && (
         <p className="banner">This RFI is closed. Your response can no longer be changed.</p>
       )}
@@ -83,6 +85,7 @@ export function VendorRespond() {
         load={loadSurvey}
         label="The response form"
         componentProps={{
+          rfiId: id,
           surveyJson: r.surveyJson,
           answersJson: existing.data?.answersJson ?? '{}',
           readOnly,

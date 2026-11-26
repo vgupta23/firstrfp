@@ -8,6 +8,7 @@ import { routerFuture } from '../routerFuture';
 import { ApiError } from '../api/client';
 import type { Rfi, RfiStatus } from '../api/rfis';
 import * as rfisApi from '../api/rfis';
+import * as attachmentsApi from '../api/attachments';
 import { RfiBuilder } from './RfiBuilder';
 
 vi.mock('../api/rfis', async (orig) => {
@@ -25,6 +26,14 @@ vi.mock('../api/rfis', async (orig) => {
     getHistory: vi.fn(() => Promise.resolve([])),
   };
 });
+
+vi.mock('../api/attachments', async (orig) => ({
+  ...(await orig<typeof import('../api/attachments')>()),
+  listRfiAttachments: vi.fn(() => Promise.resolve([])),
+  uploadRfiAttachment: vi.fn(),
+  deleteRfiAttachment: vi.fn(),
+  downloadAttachment: vi.fn(),
+}));
 
 vi.mock('../components/SurveyCreatorPanel', () => ({
   default: (p: { json: object; readOnly: boolean; onChange(j: object): void }) => (
@@ -334,5 +343,50 @@ describe('RfiBuilder', () => {
     await user.click(screen.getByRole('link', { name: /RFIs/ }));
     expect(await screen.findByText('list page')).toBeInTheDocument();
     confirm.mockRestore();
+  });
+});
+
+describe('RfiBuilder attachments panel', () => {
+  const canUpload = () => screen.queryByLabelText(/Add a file/);
+
+  it('the owner can add files while the RFI is a draft', async () => {
+    const user = userEvent.setup();
+    vi.mocked(attachmentsApi.listRfiAttachments).mockResolvedValue([
+      { id: 'a1', name: 'Scope.pdf', size: 2048, contentType: 'application/pdf', createdAt: '2026-01-01T00:00:00Z' },
+    ]);
+    vi.mocked(attachmentsApi.uploadRfiAttachment).mockResolvedValue({} as never);
+    renderBuilder(['sme_role'], rfi('DRAFT'));
+    await loaded();
+    expect(await screen.findByRole('button', { name: 'Delete Scope.pdf' })).toBeInTheDocument();
+    const file = new File(['%PDF-'], 'new.pdf', { type: 'application/pdf' });
+    await user.upload(canUpload()!, file);
+    await user.click(screen.getByRole('button', { name: 'Upload' }));
+    await waitFor(() => expect(attachmentsApi.uploadRfiAttachment).toHaveBeenCalledWith('r1', file));
+  });
+
+  it('Legal can change files during review; the owner SME can too', async () => {
+    renderBuilder(['legal_role'], rfi('LEGAL_REVIEW', { createdBy: 'someone-else' }));
+    await loaded();
+    expect(await screen.findByRole('heading', { name: 'Attachments' })).toBeInTheDocument();
+    expect(canUpload()).not.toBeNull();
+  });
+
+  it.each<RfiStatus>(['APPROVED', 'PUBLISHED', 'CLOSED'])('is read-only once the RFI is %s', async (st) => {
+    vi.mocked(attachmentsApi.listRfiAttachments).mockResolvedValue([
+      { id: 'a1', name: 'Scope.pdf', size: 2048, contentType: 'application/pdf', createdAt: '2026-01-01T00:00:00Z' },
+    ]);
+    renderBuilder(['sme_role'], rfi(st));
+    await loaded();
+    expect(await screen.findByRole('button', { name: 'Download Scope.pdf' })).toBeInTheDocument();
+    expect(canUpload()).toBeNull();
+    expect(screen.queryByRole('button', { name: /Delete Scope/ })).toBeNull();
+  });
+
+  it('is read-only for an SME who does not own the RFI', async () => {
+    vi.mocked(attachmentsApi.listRfiAttachments).mockResolvedValue([]);
+    renderBuilder(['sme_role'], rfi('DRAFT', { createdBy: 'someone-else' }));
+    await loaded();
+    expect(await screen.findByText('No attachments.')).toBeInTheDocument();
+    expect(canUpload()).toBeNull();
   });
 });

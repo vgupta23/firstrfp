@@ -19,6 +19,7 @@ import { ErrorAlert } from '../components/ErrorAlert';
 import { RetryableLazy } from '../components/RetryableLazy';
 import { QuestionBankPicker } from '../components/QuestionBankPicker';
 import { AuditTimeline } from '../components/AuditTimeline';
+import { AttachmentsPanel } from '../components/AttachmentsPanel';
 import { hasResponses, StatusBadge } from '../components/StatusBadge';
 import { collectQuestions, parseObject } from '../components/surveyJson';
 import { formatLocal, fromLocalInput, toLocalInput } from '../components/formatDate';
@@ -30,6 +31,8 @@ const loadCreatorPanel = () => import('../components/SurveyCreatorPanel');
 
 const LEGAL_EDITABLE: RfiStatus[] = ['DRAFT', 'LEGAL_REVIEW', 'APPROVED'];
 const OWNER_EDITABLE: RfiStatus[] = ['DRAFT', 'APPROVED'];
+/** Files can only change while the RFI is drafted or reviewed (matches the server). */
+const ATTACHMENT_EDITABLE: RfiStatus[] = ['DRAFT', 'LEGAL_REVIEW'];
 export const REOPEN_WARNING =
   'This RFI is approved. Saving changes will send it back to Legal review and it must be approved again. Continue?';
 
@@ -98,6 +101,7 @@ export function RfiBuilder() {
   const canEdit =
     (isLegal && LEGAL_EDITABLE.includes(rfi.status)) || (isOwner && OWNER_EDITABLE.includes(rfi.status));
   const canPromote = isLegal || isOwner;
+  const canEditAttachments = (isLegal || isOwner) && ATTACHMENT_EDITABLE.includes(rfi.status);
   const s = rfi.status;
   const can = {
     submit: isOwner && s === 'DRAFT',
@@ -290,6 +294,8 @@ export function RfiBuilder() {
           confirmMessage={s === 'APPROVED' ? REOPEN_WARNING : undefined}
         />
       )}
+
+      <AttachmentsPanel rfiId={id} canEdit={canEditAttachments} />
 
       <AuditTimeline rfiId={id} />
     </section>
