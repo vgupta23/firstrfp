@@ -323,13 +323,11 @@ test('E. vendor drafts, submits, SME sees and exports it, vendor revises, withdr
   await expect(s.getByText('No responses yet')).toBeVisible();
 
   // optional file answer through the survey file question
-  const fileInput = v.locator('.sd-question', { hasText: S.qFile }).locator('input[type=file]');
-  if ((await fileInput.count()) > 0) {
-    await fileInput.setInputFiles({ name: `evidence-${RUN}.pdf`, mimeType: 'application/pdf', buffer: pdfBytes(`E ${RUN}`) });
-    await expect(v.getByText(`evidence-${RUN}.pdf`).first()).toBeVisible({ timeout: 60_000 });
-  } else {
-    test.info().annotations.push({ type: 'skip-part', description: 'no file input rendered by the survey' });
-  }
+  // (SurveyJS ignores setInputFiles on its hidden input; the real file chooser behind the "Select File" label works)
+  const fileQ = v.locator('.sd-question', { hasText: S.qFile });
+  const [chooser] = await Promise.all([v.waitForEvent('filechooser'), fileQ.locator('label.sd-file__choose-btn').click()]);
+  await chooser.setFiles({ name: `evidence-${RUN}.pdf`, mimeType: 'application/pdf', buffer: pdfBytes(`E ${RUN}`) });
+  await expect(fileQ.getByText(`evidence-${RUN}.pdf`).first()).toBeVisible({ timeout: 60_000 });
 
   dialogs.length = 0;
   await v.getByRole('button', { name: 'Submit response' }).click();
@@ -363,6 +361,7 @@ test('E. vendor drafts, submits, SME sees and exports it, vendor revises, withdr
   await go(v, `/vendor/rfis/${S.rfiUrl.split('/').pop()}`);
   const revised = `${S.plainAnswer} - revised`;
   await answerInput(v, S.qPlain).fill(revised);
+  await answerInput(v, S.qPlain).blur(); // SurveyJS commits text answers on blur
   await expect(v.getByText('You have unsubmitted changes. Submit your response to share them.')).toBeVisible();
   await v.getByRole('button', { name: 'Submit response' }).click();
   await expect(v.getByRole('status').filter({ hasText: /^Response submitted/ })).toBeVisible({ timeout: 30_000 });

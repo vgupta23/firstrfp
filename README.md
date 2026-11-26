@@ -186,6 +186,30 @@ then logs a WARN at startup and does not scan anything. Never do this in product
 
 Login is OIDC (PKCE) against Keycloak realm `rfi`, client `rfi-portal-spa`; tokens are kept in sessionStorage only. UI roles come from `GET /api/me`.
 
+## End-to-end tests
+
+Playwright (chromium only) drives the **deployed** stack through real browsers: real Keycloak login with TOTP, real ClamAV scanning, real Mailpit e-mails and the real deadline job.
+
+Prerequisites: the full stack is running (`docker compose --profile app up -d`: SPA on :5173, Keycloak :8180, Mailpit :8025, ClamAV, backend), and the local env file exists:
+
+    cd frontend
+    cp e2e/.env.example e2e/.env.local   # gitignored; fill in the seeded dev password and the TOTP secret of your deployment
+    npm install
+    npm run e2e:install                  # downloads chromium (binaries are not committed)
+    npm run e2e                          # whole suite; about 2 to 3 minutes (the deadline auto-close scenario waits for the 60 s backend job)
+
+The seeded password and the TOTP secret are read only from `frontend/e2e/.env.local` (or real environment variables); the config fails with a clear message when one is missing. Passwords of users the tests create are random per run.
+
+Scenarios: A public page and theme (`public.spec.ts`), B to G one serial vendor/RFI lifecycle (`lifecycle.spec.ts`: self-registration via the Mailpit link, vetting uploads and Legal qualification, authoring/return/approval/publish, response draft/submit/export/revise/withdraw, clarification and addendum, deadline auto-close), H admin (`admin.spec.ts`), I security checks (`security.spec.ts`). Any CSP violation or unhandled page error fails a test.
+
+What it creates in the dev database (unique per run, nothing is cleaned up): 1 vendor (registered, qualified), 3 question-bank items, 2 RFIs (one published and answered, one auto-closed), 1 addendum, 1 clarification, 1 internal SME user (its set-password mail is never completed). It does not depend on a clean database.
+
+Rate limit: the registration endpoint allows 5 requests per hour per client IP (in memory), and one run uses exactly one registration. After repeated runs you may get 429; restart only the backend container (`docker compose -p rfi-portal --profile app restart backend`) to reset the limiter. Debug aid: `E2E_RESUME=1 npm run e2e` reuses the vendor of the previous run (kept in the OS temp dir) and skips scenarios B and C.
+
+TOTP codes cannot be reused, so each account logs in once per file and the suite waits for the next 30 s window when needed (the last used window is remembered in the OS temp dir).
+
+Reports: `npx playwright show-report` opens `frontend/playwright-report/` (HTML; failure screenshots, traces on retry); raw output is in `frontend/test-results/`. Both are gitignored.
+
 ## Security & operations
 
 ### MFA (Keycloak)
