@@ -13,10 +13,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtDecoders;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -99,18 +99,34 @@ public class SecurityConfig {
         return new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer), azp);
     }
 
-    /** Like Boot's decoder, discovers the signing keys lazily (the identity provider need not be up at startup). */
+    /**
+     * Token decoder. Two modes, both pinned to RS256 and both validating iss (the EXTERNAL issuer, as the browser sees
+     * it), timestamps and azp:
+     * <ul>
+     * <li>rfi.security.jwk-set-uri set (containers: the browser reaches Keycloak at http://localhost:8180 but the
+     * backend at http://keycloak:8080): signing keys are fetched from that URI, no discovery.</li>
+     * <li>not set: OIDC discovery at the issuer URL, performed lazily on the first token.</li>
+     * </ul>
+     * Either way the identity provider need not be up at startup.
+     */
     @Bean
-    JwtDecoder jwtDecoder(@Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}") String issuer,
+    static JwtDecoder jwtDecoder(@Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}") String issuer,
+            @Value("${rfi.security.jwk-set-uri:}") String jwkSetUri,
             @Value("${rfi.security.allowed-azp:rfi-portal-spa}") List<String> allowedAzp) {
         OAuth2TokenValidator<Jwt> validator = tokenValidator(issuer, Set.copyOf(allowedAzp));
+        if (jwkSetUri != null && !jwkSetUri.isBlank()) {
+            NimbusJwtDecoder d = NimbusJwtDecoder.withJwkSetUri(jwkSetUri.strip())
+                    .jwsAlgorithm(SignatureAlgorithm.RS256).build();
+            d.setJwtValidator(validator);
+            return d;
+        }
         AtomicReference<NimbusJwtDecoder> delegate = new AtomicReference<>();
         return token -> {
             NimbusJwtDecoder d = delegate.get();
             if (d == null) {
                 NimbusJwtDecoder built;
                 try {
-                    built = JwtDecoders.fromIssuerLocation(issuer);
+                    built = NimbusJwtDecoder.withIssuerLocation(issuer).jwsAlgorithm(SignatureAlgorithm.RS256).build();
                 } catch (RuntimeException e) {
                     throw new JwtException("The identity provider is unavailable", e);
                 }

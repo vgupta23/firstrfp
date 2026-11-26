@@ -46,6 +46,10 @@ rfi:
   security:
     # OAuth clients whose access tokens (azp claim) the API accepts, comma separated
     allowed-azp: ${RFI_ALLOWED_AZP:rfi-portal-spa}
+    # Optional. Where to fetch the token signing keys (JWKS) when the backend reaches Keycloak at a different URL than
+    # the browser does (containers: http://keycloak:8080/realms/rfi/protocol/openid-connect/certs). The iss claim must
+    # still equal issuer-uri (the browser-facing URL). Empty = OIDC discovery at issuer-uri. RS256 only in both modes.
+    jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:}
   # base of the links in notification emails
   public-base-url: ${RFI_PUBLIC_BASE_URL:http://localhost:5173}
   cors:
