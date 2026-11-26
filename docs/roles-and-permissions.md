@@ -49,7 +49,7 @@ Legend: Y allowed, O allowed for the owner SME only, - not allowed, Q allowed fo
 | Approve / return | - | Y | - | - |
 | List | Y (all states) | Y | Y | Q (PUBLISHED only) |
 | **Clarifications** | | | | |
-| Ask (PUBLISHED, before deadline, max 20 per RFI) | - | - | - | Q |
+| Ask (PUBLISHED, before deadline, max 20 per vendor per RFI) | - | - | - | Q |
 | List all with asker and original text | Y | Y | Y | - |
 | Answer / edit answer | O | - | - | - |
 | Unpublish an answer | - | Y | - | - |

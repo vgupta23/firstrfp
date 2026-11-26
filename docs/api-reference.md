@@ -121,9 +121,9 @@ Profile and document endpoints need only `vendor_role`; the RFI endpoints need a
 | GET | `/api/vendors?status=` | Legal, Admin | - | `[{id, legalName, contactEmail, status, decisionNote, taxIdLast4, createdAt, updatedAt, qualifiedUntil, expiredAt}]` | `status` one of REGISTERED, DOCS_SUBMITTED, QUALIFIED, REJECTED, EXPIRED. |
 | GET | `/api/vendors/{id}` | Legal, Admin | - | `VendorResponse` | `404` unknown. |
 | GET | `/api/vendors/{id}/documents/{docId}` | Legal, Admin | - | file | `404`. |
-| POST | `/api/vendors/{id}/qualify` | Legal | optional `{note?, qualifiedUntil?}` | `VendorResponse` | From DOCS_SUBMITTED, REJECTED, QUALIFIED else `409`; `400` date not in future or > 5 years. Emails the vendor. |
+| POST | `/api/vendors/{id}/qualify` | Legal | optional `{note?, qualifiedUntil?}` | `VendorResponse` | From DOCS_SUBMITTED, REJECTED, QUALIFIED else `409`; `400` date not in future or > 5 years. Emails the vendor only when the status actually changes (no email for a renewal of an already QUALIFIED vendor). |
 | POST | `/api/vendors/{id}/reject` | Legal | `{note}` (required) | `VendorResponse` | From DOCS_SUBMITTED or QUALIFIED else `409`. Emails the vendor. |
-| POST | `/api/vendors/{id}/prevet` | Legal, Admin | optional `{note?, qualifiedUntil?}` | `VendorResponse` | Any state to QUALIFIED. |
+| POST | `/api/vendors/{id}/prevet` | Legal, Admin | optional `{qualifiedUntil?}` | `VendorResponse` | Any state to QUALIFIED. Only `qualifiedUntil` is read; a `note` is not accepted or stored. |
 
 ## 9. Attachments
 
@@ -161,7 +161,7 @@ DOC, DOCX, XLS, XLSX, CSV, PNG, JPG, at most 25 MB. Downloads return `Content-Di
 | GET | `/api/vendor/rfis/{id}/clarifications` | Vendor (qualified) | - | `{published[{publicQuestionText, answerText, answeredAt}], mine[{questionText, status, askedAt}]}` | `mine.status` is PENDING, ANSWERED or WITHDRAWN_BY_STAFF. |
 | GET | `/api/rfis/{id}/clarifications` | SME, Legal, Admin | - | `[{id, rfiId, askedByVendorId, askedByVendorLegalName, questionText, publicQuestionText, answerText, status, askedAt, answeredAt, lastEditedAt, answeredBy, unpublishedAt, unpublishedBy}]` | Includes the asker. |
 | POST | `/api/clarifications/{id}/answer` | owner SME | `{publicQuestionText (<=2000), answerText (<=10000)}` | staff view | RFI must be PUBLISHED or CLOSED (`409`). First publication emails all qualified vendors. |
-| POST | `/api/clarifications/{id}/unpublish` | Legal | `{reason}` (<= 1000) | staff view | ANSWERED only (`409`). |
+| POST | `/api/clarifications/{id}/unpublish` | Legal | `{reason}` (<= 1000) | staff view | ANSWERED only (`409`); also `409` when the RFI is not PUBLISHED or CLOSED. |
 
 ## 12. Admin users
 
@@ -172,8 +172,8 @@ Internal users (holding `sme_role`, `legal_role` or `admin_role`, never `vendor_
 | --- | --- | --- | --- | --- | --- |
 | GET | `/api/admin/users?first=0&max=50` | Admin | - | `[{id, email, firstName, lastName, enabled, roles[]}]` | `max` 1-100 else `400`. |
 | POST | `/api/admin/users` | Admin | `{email, firstName, lastName, role}` | `201 KeycloakUserSummary` | Creates the user with VERIFY_EMAIL, UPDATE_PASSWORD, CONFIGURE_TOTP pending and emails a link; `409` email exists; `502` Keycloak or email failure (user rolled back). |
-| PUT | `/api/admin/users/{id}/roles` | Admin | `{roles[1..3]}` among the three internal roles | `KeycloakUserSummary` | `{id}` must be a UUID (`400`); `409` own admin role or last admin; ends the user's sessions. |
-| PUT | `/api/admin/users/{id}/enabled` | Admin | `{enabled}` | `KeycloakUserSummary` | `409` self-disable or last admin; disabling ends sessions. |
+| PUT | `/api/admin/users/{id}/roles` | Admin | `{roles[1..3]}` among the three internal roles | `KeycloakUserSummary` | `{id}` must be a UUID (`400`); `404` unknown user or a vendor-role user; `409` own admin role or last admin; ends the user's sessions when the internal role set changes. |
+| PUT | `/api/admin/users/{id}/enabled` | Admin | `{enabled}` | `KeycloakUserSummary` | `404` unknown user or a vendor-role user; `409` self-disable or last admin; disabling ends sessions. |
 
 ## 13. Export
 
