@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -11,6 +11,14 @@ import { AuditTimeline } from '../components/AuditTimeline';
 import ResponseViewer from '../components/ResponseViewer';
 import { RfiList } from './RfiList';
 import { RfiResponses } from './RfiResponses';
+import * as client from '../api/client';
+import * as saver from '../components/saveBlob';
+
+vi.mock('../api/client', async (orig) => {
+  const real = await orig<typeof import('../api/client')>();
+  return { ...real, apiBlob: vi.fn() };
+});
+vi.mock('../components/saveBlob', () => ({ saveBlob: vi.fn() }));
 
 vi.mock('../api/rfis', async (orig) => {
   const real = await orig<typeof import('../api/rfis')>();
@@ -111,6 +119,57 @@ describe('RfiResponses', () => {
     wrap(<RfiResponses />);
     await user.click(await screen.findByRole('button', { name: /view response/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/not available/);
+  });
+});
+
+describe('RfiResponses export', () => {
+  it('hides the export buttons when there are no responses', async () => {
+    vi.mocked(rfisApi.listResponses).mockResolvedValue([]);
+    wrap(<RfiResponses />);
+    await screen.findByText('No responses yet');
+    expect(screen.queryByRole('button', { name: /export/i })).toBeNull();
+  });
+
+  it('exports csv and excel through apiBlob and saves the file', async () => {
+    const user = userEvent.setup();
+    const blob = new Blob(['x']);
+    vi.mocked(client.apiBlob).mockResolvedValue(blob);
+    vi.mocked(rfisApi.listResponses).mockResolvedValue([response('a', 'Acme Ltd', 'ver1', {})]);
+    wrap(<RfiResponses />);
+    await user.click(await screen.findByRole('button', { name: 'Export CSV' }));
+    await waitFor(() => expect(saver.saveBlob).toHaveBeenCalledTimes(1));
+    expect(client.apiBlob).toHaveBeenLastCalledWith('/api/rfis/r1/responses/export?format=csv');
+    expect(vi.mocked(saver.saveBlob).mock.calls[0]![0]).toBe(blob);
+    expect(vi.mocked(saver.saveBlob).mock.calls[0]![1]).toMatch(/^responses-\d{8}\.csv$/);
+    await user.click(screen.getByRole('button', { name: 'Export Excel' }));
+    await waitFor(() => expect(saver.saveBlob).toHaveBeenCalledTimes(2));
+    expect(client.apiBlob).toHaveBeenLastCalledWith('/api/rfis/r1/responses/export?format=xlsx');
+    expect(vi.mocked(saver.saveBlob).mock.calls[1]![1]).toMatch(/\.xlsx$/);
+  });
+
+  it('disables both buttons while downloading and announces it', async () => {
+    const user = userEvent.setup();
+    let done: (b: Blob) => void = () => {};
+    vi.mocked(client.apiBlob).mockReturnValue(new Promise<Blob>((r) => (done = r)));
+    vi.mocked(rfisApi.listResponses).mockResolvedValue([response('a', 'Acme Ltd', 'ver1', {})]);
+    wrap(<RfiResponses />);
+    await user.click(await screen.findByRole('button', { name: 'Export CSV' }));
+    expect(screen.getByRole('button', { name: 'Export CSV' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Export Excel' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent(/preparing/i);
+    done(new Blob(['x']));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Export CSV' })).toBeEnabled());
+  });
+
+  it('shows the curated message on 409', async () => {
+    const user = userEvent.setup();
+    vi.mocked(client.apiBlob).mockRejectedValue(new client.ApiError(409, 'Too many responses to export at once', true));
+    vi.mocked(rfisApi.listResponses).mockResolvedValue([response('a', 'Acme Ltd', 'ver1', {})]);
+    wrap(<RfiResponses />);
+    await user.click(await screen.findByRole('button', { name: 'Export Excel' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many responses to export at once');
+    expect(saver.saveBlob).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Export Excel' })).toBeEnabled();
   });
 });
 

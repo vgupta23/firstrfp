@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { listResponses, listVersions, rfiKeys, type RfiVersion, type StaffResponse } from '../api/rfis';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { exportResponses, listResponses, type ExportFormat, listVersions, rfiKeys, type RfiVersion, type StaffResponse } from '../api/rfis';
 import { ErrorAlert } from '../components/ErrorAlert';
 import { RetryableLazy } from '../components/RetryableLazy';
 import { formatLocal } from '../components/formatDate';
+import { saveBlob } from '../components/saveBlob';
 
 const loadViewer = () => import('../components/ResponseViewer');
 
@@ -28,6 +29,13 @@ export function RfiResponses() {
   const responses = useQuery({ queryKey: rfiKeys.responses(id), queryFn: () => listResponses(id) });
   const versions = useQuery({ queryKey: rfiKeys.versions(id), queryFn: () => listVersions(id) });
 
+  const download = useMutation({
+    mutationFn: async (format: ExportFormat) => {
+      const stamp = new Date().toISOString().slice(0, 10).replaceAll('-', '');
+      saveBlob(await exportResponses(id, format), `responses-${stamp}.${format}`);
+    },
+  });
+
   return (
     <section>
       <p>
@@ -37,6 +45,18 @@ export function RfiResponses() {
       <ErrorAlert error={responses.error} />
       {responses.isPending && <p role="status">Loading…</p>}
       {responses.data && responses.data.length === 0 && <p>No responses yet</p>}
+      {responses.data && responses.data.length > 0 && (
+        <div className="actions">
+          <button type="button" disabled={download.isPending} onClick={() => download.mutate('csv')}>
+            Export CSV
+          </button>{' '}
+          <button type="button" disabled={download.isPending} onClick={() => download.mutate('xlsx')}>
+            Export Excel
+          </button>
+          {download.isPending && <p role="status">Preparing export…</p>}
+          <ErrorAlert error={download.error} />
+        </div>
+      )}
       {responses.data && responses.data.length > 0 && (
         <table>
           <thead>

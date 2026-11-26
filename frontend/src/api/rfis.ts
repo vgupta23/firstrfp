@@ -1,4 +1,4 @@
-import { api } from './client';
+import { api, apiBlob } from './client';
 
 export type RfiStatus = 'DRAFT' | 'LEGAL_REVIEW' | 'APPROVED' | 'PUBLISHED' | 'CLOSED';
 export type RfiScope = 'active' | 'history';
@@ -107,5 +107,9 @@ export function listBank(category: string, q: string): Promise<BankQuestion[]> {
 }
 
 export const listResponses = (id: string) => api<StaffResponse[]>(`/api/rfis/${seg(id)}/responses`);
+export type ExportFormat = 'csv' | 'xlsx';
+/** Authenticated download of the submitted responses as CSV or Excel. */
+export const exportResponses = (id: string, format: ExportFormat) =>
+  apiBlob(`/api/rfis/${seg(id)}/responses/export?format=${format}`);
 export const listVersions = (id: string) => api<RfiVersion[]>(`/api/rfis/${seg(id)}/versions`);
 export const getHistory = (id: string) => api<AuditEntry[]>(`/api/rfis/${seg(id)}/history`);
