@@ -1,17 +1,17 @@
 # RFI Portal: Build Time Report
 
-_Generated 2026-11-26T11:08:24-06:00 by `gen_build_report.py` from git history and `task-metrics.json`._
+_Generated 2026-11-26T13:41:14-06:00 by `gen_build_report.py` from git history and `task-metrics.json`._
 
 ## Summary
 
 | Measure | Value |
 |---|---|
 | Brainstorming + design + plan (session start approx. 15:15 to plan commit 15:53, 2026-11-25) | 38m 41s (start time approximate) |
-| Build wall-clock (plan commit to last task commit 2026-11-26 10:47) | 18h 54m |
-| Minus user pause(s) | 3h 17m |
-| **Build time excluding pauses** | **15h 37m** |
-| Tasks completed | 27 of 29 |
-| Tasks with fix rounds after review | 18 of 27 (total fix rounds: 21) |
+| Build wall-clock (plan commit to last task commit 2026-11-26 13:37) | 21h 44m |
+| Minus user pause(s) | 5h 18m |
+| **Build time excluding pauses** | **16h 26m** |
+| Tasks completed | 29 of 29 |
+| Tasks with fix rounds after review | 18 of 29 (total fix rounds: 21) |
 | Spans flagged as containing idle/sleep time (> 90 min) | T21 (2h 22m), T22 (7h 45m) |
 
 ## Per-task time
@@ -47,8 +47,8 @@ Time per task = last commit of the task minus the last commit of the previous ta
 | T25 | Deploy: Dockerfiles, compose app profile, Docker Desktop run | 3 | 1 | 11-26 09:50 | 38m 37s | - | **38m 37s** | 450 backend; live stack verification |
 | T26 | FirstRFP branding, blue theme and light/dark mode (user request) | 4 | 1 | 11-26 10:34 | 44m 06s | - | **44m 06s** | 388 frontend |
 | T27 | Keycloak login theme (user request) | 2 | 0 | 11-26 10:47 | 12m 42s | - | **12m 42s** | 457 frontend / 451 backend / realm IT 9 |
-| T16 | End-to-end browser test (Playwright) against the deployed stack, and docs | - | - | pending | - | - | - | - |
-| T28 | Architecture diagrams and documentation (user request) | - | - | pending | - | - | - | - |
+| T28 | Architecture diagrams and documentation (user request) | 4 | 0 | 11-26 13:33 | 2h 46m | 2h 01m | **45m 17s** | docs verified against code by an independent review (65 endpoints, 38 transitions, 14 tables, 40+ settings) |
+| T16 | End-to-end browser test (Playwright) against the deployed stack, and docs | 3 | 0 | 11-26 13:37 | 3m 49s | - | **3m 49s** | 16/16 Playwright scenarios green (verified independently, 2.2 min) |
 
 ⚠ = the span is longer than 90 minutes after removing the known pause; it most likely includes time the machine was asleep or heavily loaded (for example the harness reported about 4.2 hours for the Task 22 implementer overnight). Treat those rows as upper bounds.
 
@@ -76,6 +76,8 @@ Time per task = last commit of the task minus the last commit of the previous ta
 - **T25 Deploy: Dockerfiles, compose app profile, Docker Desktop run** (1 fix round): Deployed full stack to Docker Desktop (6 healthy services). Review found a rate-limit bypass via a spoofable forwarded-address header and services published on all network interfaces; both fixed.
 - **T26 FirstRFP branding, blue theme and light/dark mode (user request)** (1 fix round): FirstRFP branding, blue theme, light/dark mode, dune logo. Review found double logo, contradictory toggle announcement, form-designer isolation and wordmark announced twice; all fixed and verified with authenticated screenshots from real logins.
 - **T27 Keycloak login theme (user request)** (0 fix rounds): Keycloak login theme (light/dark by OS preference); verified with real logins and screenshots.
+- **T28 Architecture diagrams and documentation (user request)** (0 fix rounds): Review found only five wording corrections, applied. Ran concurrently with Task 16, so the elapsed times of T28 and T16 overlap and are not additive.
+- **T16 End-to-end browser test (Playwright) against the deployed stack, and docs** (0 fix rounds): Full lifecycle against the deployed stack: registration via emailed link, virus-scanned uploads, vetting, authoring/approval, responses, export, clarifications, addendum, deadline auto-close, admin, security checks. No app bugs found. Third-party SurveyJS Creator console error allow-listed.
 
 ## Method and caveats
 

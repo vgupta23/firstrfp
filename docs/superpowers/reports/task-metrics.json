@@ -6,6 +6,11 @@
       "from": "2026-11-25T19:20:00-06:00",
       "to": "2026-11-25T22:37:00-06:00",
       "reason": "User paused the build (session token limit); resumed by scheduled prompt at 22:37"
+    },
+    {
+      "from": "2026-11-26T11:30:00-06:00",
+      "to": "2026-11-26T13:31:00-06:00",
+      "reason": "User paused the build a second time (session token limit); resumed 13:31"
     }
   ],
   "build_order": [
@@ -36,8 +41,8 @@
     "T25",
     "T26",
     "T27",
-    "T16",
-    "T28"
+    "T28",
+    "T16"
   ],
   "tasks": {
     "T1": {
@@ -294,10 +299,14 @@
     },
     "T16": {
       "name": "End-to-end browser test (Playwright) against the deployed stack, and docs",
-      "commits": [],
+      "commits": [
+        "cf4cc52",
+        "647fffb",
+        "b024afa"
+      ],
       "fix_rounds": 0,
-      "tests": "",
-      "notes": ""
+      "tests": "16/16 Playwright scenarios green (verified independently, 2.2 min)",
+      "notes": "Full lifecycle against the deployed stack: registration via emailed link, virus-scanned uploads, vetting, authoring/approval, responses, export, clarifications, addendum, deadline auto-close, admin, security checks. No app bugs found. Third-party SurveyJS Creator console error allow-listed."
     },
     "T25": {
       "name": "Deploy: Dockerfiles, compose app profile, Docker Desktop run",
@@ -334,10 +343,15 @@
     },
     "T28": {
       "name": "Architecture diagrams and documentation (user request)",
-      "commits": [],
+      "commits": [
+        "bcf297c",
+        "2997415",
+        "dea49ed",
+        "a431a6f"
+      ],
       "fix_rounds": 0,
-      "tests": "",
-      "notes": ""
+      "tests": "docs verified against code by an independent review (65 endpoints, 38 transitions, 14 tables, 40+ settings)",
+      "notes": "Review found only five wording corrections, applied. Ran concurrently with Task 16, so the elapsed times of T28 and T16 overlap and are not additive."
     }
   }
 }
