@@ -30,9 +30,9 @@ if [[ $CONFIRM -eq 1 ]]; then
   [[ "$answer" == "reset" ]] || { echo "aborted"; exit 1; }
 fi
 
-"${DC[@]}" up -d postgres
+"${DC[@]}" up -d --wait postgres   # a stopped Postgres must not leave Keycloak stopped with a failed reset
 "${DC[@]}" stop keycloak
-KEYCLOAK_DB_RESET=1 "${DC[@]}" run --rm --no-deps keycloak-db-init
+"${DC[@]}" run --rm --no-deps -e KEYCLOAK_DB_RESET=1 keycloak-db-init
 "${DC[@]}" up -d keycloak
 echo "Keycloak is starting and re-importing the realm (about a minute). Check: docker compose -p rfi-portal ps keycloak"
 echo "If the backend client secret changed, recreate the backend too: docker compose -p rfi-portal --profile app up -d --force-recreate backend"

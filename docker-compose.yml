@@ -26,8 +26,6 @@ services:
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:?run scripts/gen-env.sh to create .env}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?run scripts/gen-env.sh to create .env}
-      # set to 1 by scripts/reset-keycloak.sh only: drops the keycloak database first
-      KEYCLOAK_DB_RESET: ${KEYCLOAK_DB_RESET:-0}
     volumes:
       - ./keycloak/db-init.sql:/db-init.sql:ro
     depends_on:

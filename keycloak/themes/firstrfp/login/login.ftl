@@ -113,7 +113,7 @@
             </div>
         </#if>
         <div id="kc-supplier-register">
-            <#if client?? && client.baseUrl?has_content>
+            <#if client?? && client.clientId == 'rfi-portal-spa' && client.baseUrl?has_content>
                 <span>${msg("supplierRegisterPrompt")} <a id="kc-supplier-register-link" tabindex="7" href="${client.baseUrl?remove_ending('/')}/register">${msg("supplierRegisterLink")}</a></span>
             <#else>
                 <span>${msg("supplierRegisterFallback")}</span>

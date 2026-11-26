@@ -67,6 +67,14 @@ class ComposeConfigTest {
     }
 
     @Test
+    void destructiveResetSwitchIsNotWiredIntoCompose() throws Exception {
+        // only scripts/reset-keycloak.sh may pass it (docker compose run -e); a stray shell/.env value must never drop the database
+        assertThat(env("keycloak-db-init")).doesNotContainKey("KEYCLOAK_DB_RESET");
+        assertThat(Files.readString(new File("../docker-compose.yml").toPath())).doesNotContain("KEYCLOAK_DB_RESET");
+        assertThat(Files.readString(new File("../scripts/reset-keycloak.sh").toPath())).contains("-e KEYCLOAK_DB_RESET=1");
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void noInlinePasswordsInCompose() {
         List<String> secretKeys = List.of("PASSWORD", "SECRET", "CRYPTO_KEY");

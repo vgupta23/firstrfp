@@ -1,5 +1,6 @@
 -- Idempotent bootstrap of the Keycloak role and database (run by the one-shot compose service keycloak-db-init).
 -- The password comes from the container environment and is never echoed (psql runs with -q, no ECHO).
+-- KEYCLOAK_DB_RESET=1 is passed ONLY by scripts/reset-keycloak.sh (docker compose run -e); it is deliberately not in docker-compose.yml
 \set reset `echo "${KEYCLOAK_DB_RESET:-0}"`
 \set kcpw `printenv KEYCLOAK_DB_PASSWORD`
 
@@ -18,3 +19,9 @@ SELECT format(
 -- database: create when missing
 SELECT 'CREATE DATABASE keycloak OWNER keycloak'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'keycloak') \gexec
+
+-- least privilege, role-level only: nobody else may connect to the keycloak database, and the keycloak role cannot connect to the
+-- portal database "rfi" (the rfi application user is not affected)
+REVOKE ALL ON DATABASE keycloak FROM PUBLIC;
+GRANT CONNECT, TEMPORARY ON DATABASE keycloak TO keycloak;
+REVOKE CONNECT ON DATABASE rfi FROM keycloak;
