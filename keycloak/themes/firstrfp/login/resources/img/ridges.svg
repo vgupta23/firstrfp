@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 320" preserveAspectRatio="xMidYMax slice" width="1440" height="320" aria-hidden="true">
+  <style>
+    :root { --r1: #93c5fd; --r2: #60a5fa; --r3: #bfdbfe; --o1: 0.34; --o2: 0.36; --o3: 0.30; }
+    @media (prefers-color-scheme: dark) { :root { --r1: #1e3a8a; --r2: #1d4ed8; --r3: #162b66; --o1: 0.75; --o2: 0.55; --o3: 0.8; } }
+  </style>
+  <path d="M0 150 C180 70 330 90 520 150 C700 205 860 120 1040 110 C1220 100 1340 150 1440 130 L1440 320 L0 320Z" fill="var(--r3)" fill-opacity="var(--o3)"/>
+  <path d="M0 210 C200 140 360 160 560 215 C760 270 900 190 1100 180 C1280 172 1370 205 1440 195 L1440 320 L0 320Z" fill="var(--r1)" fill-opacity="var(--o1)"/>
+  <path d="M0 270 C220 220 400 235 620 275 C820 312 980 250 1180 245 C1300 243 1390 262 1440 258 L1440 320 L0 320Z" fill="var(--r2)" fill-opacity="var(--o2)"/>
+</svg>

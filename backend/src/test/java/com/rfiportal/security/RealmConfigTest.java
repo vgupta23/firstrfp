@@ -153,4 +153,14 @@ class RealmConfigTest {
                 .findFirst().orElseThrow();
         assertThat(spa.path("directAccessGrantsEnabled").asBoolean(true)).isFalse();
     }
+
+    @Test
+    void usesTheFirstRfpLoginThemeAndBranding() {
+        assertThat(realm.path("loginTheme").asText()).isEqualTo("firstrfp");
+        assertThat(realm.path("displayName").asText()).isEqualTo("FirstRFP");
+        // plain text/HTML-safe: no markup that could pull in an external resource
+        assertThat(realm.path("displayNameHtml").asText()).doesNotContain("<", "http");
+        // the theme directory the compose file mounts must exist and be the one the realm names
+        assertThat(new File("../keycloak/themes/" + realm.path("loginTheme").asText() + "/login/theme.properties")).isFile();
+    }
 }

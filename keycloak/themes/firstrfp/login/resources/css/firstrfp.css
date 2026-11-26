@@ -1,0 +1,329 @@
+/*
+ * FirstRFP Keycloak login theme. Pure CSS: same tokens as the SPA (frontend/src/styles/theme.css), copied here because
+ * Keycloak is a different origin. Light by default; dark follows the OS preference (prefers-color-scheme).
+ * Loaded after the stock keycloak.v2 / PatternFly 5 CSS, so it overrides PatternFly variables and a few selectors.
+ */
+
+/* ---------- tokens (light) ---------- */
+:root {
+  color-scheme: light;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --primary-50: #eff6ff; --primary-100: #dbeafe; --primary-200: #bfdbfe; --primary-300: #93c5fd; --primary-400: #60a5fa;
+  --primary-500: #3b82f6; --primary-600: #2563eb; --primary-700: #1d4ed8; --primary-800: #1e40af; --primary-900: #1e3a8a;
+  --sand-200: #f6dca4; --sand-400: #e8b45a; --sand-600: #b9792a;
+
+  --radius-sm: 4px; --radius-md: 8px; --radius-lg: 14px;
+
+  --bg: #f3f7fc;
+  --surface: #ffffff;
+  --surface-2: #eaf1fa;
+  --border: #d2ddec;
+  --border-strong: #6f819c;
+  --text: #0e1a2e;
+  --text-muted: #44546d;
+  --text-disabled: #7a889d;
+  --link: #1d4ed8;
+  --placeholder: #5d6c83;
+  --input-bg: #ffffff;
+  --primary-bg: #1d4ed8;
+  --primary-bg-hover: #1e40af;
+  --on-primary: #ffffff;
+  --danger-solid: #b91c1c;
+  --accent-text: #8a5a0c;
+  --focus-ring-color: #1d4ed8;
+
+  --success-fg: #14532d; --success-bg: #dcfce7; --success-border: #7bcf98;
+  --warning-fg: #6b3a05; --warning-bg: #fef3c7; --warning-border: #e3b94f;
+  --danger-fg: #7f1d1d;  --danger-bg: #fee2e2;  --danger-border: #ee9a9a;
+  --info-fg: #1e3a8a;    --info-bg: #dbeafe;    --info-border: #8fb6f2;
+
+  --hero-from: #1e3a8a; --hero-to: #2563eb; --hero-text: #ffffff;
+
+  --shadow-lg: 0 12px 32px rgba(14, 26, 46, 0.28);
+}
+
+/* ---------- tokens (dark: follows the OS) ---------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0a1226;
+    --surface: #111c36;
+    --surface-2: #182646;
+    --border: #2a3a62;
+    --border-strong: #6c82ad;
+    --text: #e8eefb;
+    --text-muted: #a3b3d1;
+    --text-disabled: #6f7f9f;
+    --link: #8dbbff;
+    --placeholder: #93a4c4;
+    --input-bg: #0d1730;
+    --primary-bg: #5b9bff;
+    --primary-bg-hover: #7db1ff;
+    --on-primary: #07122b;
+    --danger-solid: #f87171;
+    --accent-text: #f0c274;
+    --focus-ring-color: #8dbbff;
+
+    --success-fg: #86efac; --success-bg: #0f2e1d; --success-border: #1f6b3f;
+    --warning-fg: #fcd34d; --warning-bg: #35270a; --warning-border: #7a5a14;
+    --danger-fg: #fca5a5;  --danger-bg: #3b1414;  --danger-border: #7f2d2d;
+    --info-fg: #a9ccff;    --info-bg: #13305f;    --info-border: #2e5aa3;
+
+    --hero-from: #0f2557; --hero-to: #1d4ed8; --hero-text: #ffffff;
+
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.6);
+  }
+}
+
+/* ---------- PatternFly 5 variable remap ---------- */
+:root {
+  --pf-v5-global--FontFamily--text: var(--font-sans);
+  --pf-v5-global--FontFamily--heading: var(--font-sans);
+  --pf-v5-global--FontFamily--sans-serif: var(--font-sans);
+  --pf-v5-global--primary-color--100: var(--primary-bg);
+  --pf-v5-global--primary-color--200: var(--primary-bg-hover);
+  --pf-v5-global--link--Color: var(--link);
+  --pf-v5-global--link--Color--hover: var(--primary-bg-hover);
+  --pf-v5-global--Color--100: var(--text);
+  --pf-v5-global--Color--200: var(--text-muted);
+  --pf-v5-global--BackgroundColor--100: var(--surface);
+  --pf-v5-global--BackgroundColor--200: var(--surface-2);
+  --pf-v5-global--BorderColor--100: var(--border);
+  --pf-v5-global--BorderColor--200: var(--border);
+  --pf-v5-global--active-color--100: var(--primary-bg);
+  --pf-v5-global--danger-color--100: var(--danger-solid);
+  --pf-v5-global--danger-color--200: var(--danger-fg);
+  --pf-v5-global--BorderRadius--sm: var(--radius-md);
+}
+
+/* ---------- page: hero gradient + dune ridges ---------- */
+html, body { height: auto; min-height: 100%; margin: 0; background: var(--hero-from); }
+body {
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+/* the background lives on the .pf-v5-c-login wrapper: it is at least viewport high and grows with tall pages */
+.pf-v5-c-login {
+  min-height: 100vh;
+  background-color: var(--hero-from);
+  background-image:
+    url("../img/ridges.svg"),
+    linear-gradient(160deg, var(--hero-from) 0%, var(--hero-to) 100%);
+  background-repeat: no-repeat, no-repeat;
+  background-position: center bottom, center;
+  background-size: 100% auto, cover;
+}
+.pf-v5-c-login__container { grid-template-columns: 30rem; max-width: 100%; }
+/* the stock text header ("FirstRFP") is replaced by the logo lockup inside the card */
+#kc-header { display: none; }
+
+/* ---------- card ---------- */
+.pf-v5-c-login__main {
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  position: relative;
+}
+/* top accent strip: the SPA hero gradient */
+.pf-v5-c-login__main::before {
+  content: "";
+  display: block;
+  height: 5px;
+  background: linear-gradient(90deg, var(--hero-from), var(--primary-400), var(--sand-400));
+}
+.pf-v5-c-login__main-header { display: block; padding-top: 1.75rem; margin-bottom: 0; }
+.pf-v5-c-login__main-header::before {
+  content: "";
+  display: block;
+  width: 100%;
+  max-width: 330px;
+  aspect-ratio: 330 / 64;
+  margin: 0 auto 1.5rem;
+  background: url("../img/logo.svg") no-repeat center / contain;
+}
+.pf-v5-c-login__main-header-utilities { position: absolute; top: 1rem; right: 1rem; }
+.pf-v5-c-login__main-header .pf-v5-c-title, h1 {
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-align: center;
+}
+.pf-v5-c-login__main-body { padding-bottom: 2rem; }
+.pf-v5-c-login__main-footer { padding-bottom: 1rem; }
+.pf-v5-c-login__main-footer:empty { padding: 0; }
+
+/* ---------- text, labels ---------- */
+label, .pf-v5-c-form__label-text, .pf-v5-c-form__label { color: var(--text); font-weight: 600; }
+.pf-v5-c-form__label-required, .required { color: var(--danger-fg); }
+.subtitle, .pf-v5-c-helper-text__item-text { color: var(--text-muted); }
+p, li, .instruction, #kc-info-message { color: var(--text); }
+#kc-attempted-username { color: var(--text); font-weight: 600; }
+.kc-tooltip-text { color: var(--text-muted); }
+
+/* ---------- links ---------- */
+a, a:link, a:visited { color: var(--link); text-underline-offset: 2px; }
+a:hover, a:focus { color: var(--primary-bg-hover); }
+:focus-visible, a:focus-visible, button:focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
+}
+
+/* ---------- inputs (username, password, OTP code, update-password, totp) ---------- */
+/* PatternFly 5 wraps each <input> in span.pf-v5-c-form-control: the wrapper draws the box, the input inside is bare */
+.pf-v5-c-form-control,
+:not(.pf-v5-c-form-control) > input[type="text"], :not(.pf-v5-c-form-control) > input[type="password"],
+:not(.pf-v5-c-form-control) > input[type="email"], :not(.pf-v5-c-form-control) > input[type="number"],
+:not(.pf-v5-c-form-control) > input[type="tel"] {
+  background-color: var(--input-bg);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  --pf-v5-c-form-control--BorderColor: var(--border-strong);
+  --pf-v5-c-form-control--Color: var(--text);
+  --pf-v5-c-form-control--BackgroundColor: var(--input-bg);
+  font-size: 1rem;
+  min-height: 2.75rem;
+}
+.pf-v5-c-form-control > input, .pf-v5-c-form-control > select, .pf-v5-c-form-control > textarea {
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  font-size: 1rem;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.75rem;
+  width: 100%;
+}
+.pf-v5-c-form-control:focus-within {
+  border-color: var(--focus-ring-color);
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 0;
+}
+.pf-v5-c-form-control:has(> input[aria-invalid="true"]) { border-color: var(--danger-solid); }
+.pf-v5-c-form-control::placeholder, input::placeholder { color: var(--placeholder); opacity: 1; }
+.pf-v5-c-form-control::after, .pf-v5-c-form-control::before { display: none; }
+.pf-v5-c-input-group { gap: 0.5rem; }
+.pf-v5-c-input-group .pf-v5-c-form-control { flex: 1 1 auto; }
+/* OTP code: wide-spaced monospace digits */
+input#otp, input#totp, input[name="otp"], input[name="totp"] {
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  letter-spacing: 0.3em;
+  text-align: center;
+}
+.kc-feedback-text, .pf-m-error, .pf-v5-c-helper-text__item.pf-m-error { color: var(--danger-fg); }
+input[disabled], button[disabled] { color: var(--text-disabled); }
+
+/* ---------- buttons ---------- */
+.pf-v5-c-button {
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  min-height: 2.75rem;
+}
+.pf-v5-c-button.pf-m-primary, input.pf-m-primary, button.pf-m-primary, #kc-login {
+  background: var(--primary-bg);
+  color: var(--on-primary);
+  border: 1px solid transparent;
+}
+.pf-v5-c-button.pf-m-primary:hover, .pf-v5-c-button.pf-m-primary:focus, #kc-login:hover {
+  background: var(--primary-bg-hover);
+  color: var(--on-primary);
+}
+.pf-v5-c-button.pf-m-primary::after { display: none; }
+.pf-v5-c-button.pf-m-secondary, .pf-v5-c-button.pf-m-link:not(.pf-m-inline) {
+  background: transparent;
+  color: var(--link);
+  border: 1px solid var(--link);
+}
+.pf-v5-c-button.pf-m-secondary::after { display: none; }
+.pf-v5-c-button.pf-m-control {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  min-width: 2.75rem;
+}
+.pf-v5-c-button.pf-m-control::after { display: none; }
+.pf-v5-c-button.pf-m-control:hover { background: var(--info-bg); color: var(--info-fg); }
+.pf-v5-c-button:disabled, .pf-v5-c-button.pf-m-disabled { background: var(--surface-2); color: var(--text-disabled); }
+
+/* ---------- alerts ---------- */
+.pf-v5-c-alert {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--info-border);
+  border-left-width: 4px;
+  background: var(--info-bg);
+  --pf-v5-c-alert--BorderTopColor: transparent;
+  box-shadow: none;
+  margin-bottom: 1rem;
+}
+.pf-v5-c-alert::before { display: none; }
+.pf-v5-c-alert__title, .pf-v5-c-alert__icon, .pf-v5-c-alert .pf-v5-c-alert__icon span { color: var(--info-fg); font-weight: 600; }
+.pf-v5-c-alert.pf-m-danger  { background: var(--danger-bg);  border-color: var(--danger-border); }
+.pf-v5-c-alert.pf-m-danger  .pf-v5-c-alert__title, .pf-v5-c-alert.pf-m-danger  .pf-v5-c-alert__icon, .pf-v5-c-alert.pf-m-danger  .pf-v5-c-alert__icon span { color: var(--danger-fg); }
+.pf-v5-c-alert.pf-m-warning { background: var(--warning-bg); border-color: var(--warning-border); }
+.pf-v5-c-alert.pf-m-warning .pf-v5-c-alert__title, .pf-v5-c-alert.pf-m-warning .pf-v5-c-alert__icon, .pf-v5-c-alert.pf-m-warning .pf-v5-c-alert__icon span { color: var(--warning-fg); }
+.pf-v5-c-alert.pf-m-success { background: var(--success-bg); border-color: var(--success-border); }
+.pf-v5-c-alert.pf-m-success .pf-v5-c-alert__title, .pf-v5-c-alert.pf-m-success .pf-v5-c-alert__icon, .pf-v5-c-alert.pf-m-success .pf-v5-c-alert__icon span { color: var(--success-fg); }
+.pf-v5-c-alert.pf-m-info    { background: var(--info-bg);    border-color: var(--info-border); }
+
+/* ---------- required-action / info / error pages ---------- */
+#kc-content-wrapper, #kc-info-message, #kc-error-message, #kc-form-buttons { color: var(--text); }
+#kc-totp-secret-key {
+  font-family: var(--font-mono);
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.5rem 0.75rem;
+  display: inline-block;
+}
+#kc-totp-settings { color: var(--text); }
+#kc-totp-supported-apps li { color: var(--text-muted); }
+#kc-qr-code, img[alt="Figure: Barcode"] { background: #ffffff; padding: 8px; border-radius: var(--radius-md); }
+hr { border: 0; border-top: 1px solid var(--border); }
+code, kbd, samp { font-family: var(--font-mono); color: var(--text); background: var(--surface-2); border-radius: var(--radius-sm); padding: 0 0.25rem; }
+
+/* ---------- language selector (only when internationalisation is enabled) ---------- */
+.pf-v5-c-select__toggle { background: var(--input-bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-md); }
+.pf-v5-c-select__toggle::before { display: none; }
+.pf-v5-c-select__menu { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.pf-v5-c-select__menu-item { color: var(--text); }
+.pf-v5-c-select__menu-item:hover { background: var(--surface-2); }
+
+@media (max-width: 480px) {
+  .pf-v5-c-login__container { grid-template-columns: 100%; }
+  .pf-v5-c-login__main { border-radius: 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---------- refinements ---------- */
+/* one focus ring only: the wrapper (or the bare input) draws it, never both */
+.pf-v5-c-form-control > input:focus, .pf-v5-c-form-control > input:focus-visible { outline: 0; }
+input.pf-v5-c-form-control:focus, input.pf-v5-c-form-control:focus-visible {
+  border-color: var(--focus-ring-color);
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 0;
+  box-shadow: none;
+}
+input.pf-v5-c-form-control { padding: 0.5rem 0.75rem; width: 100%; }
+.pf-v5-c-form__label { font-size: 0.9rem; display: block; margin-bottom: 0.25rem; }
+/* "attempted username + restart login" row on the OTP / second-factor pages */
+#kc-username {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  margin: 0 0 1rem; padding: 0.5rem 0.75rem;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md);
+}
+#kc-username .kc-login-tooltip i { display: none; }
+#reset-login, #reset-login .kc-tooltip-text { color: var(--link); font-size: 0.9rem; }

@@ -12,6 +12,21 @@ need a one-time code, see "Security & operations". `--import-realm` only imports
 changing `keycloak/rfi-realm.json` recreate the container (`docker compose rm -sf keycloak && docker compose up -d keycloak`).
 Backend service-account client: `rfi-portal-backend` (dev secret `REDACTED-SECRET`).
 
+### Keycloak theme
+
+The login pages (sign-in, one-time code, set/update password, verify email, TOTP enrolment, error and logout pages) use the
+FirstRFP theme in `keycloak/themes/firstrfp/login/` (`realm.loginTheme = firstrfp`). It extends Keycloak 24's stock
+`keycloak.v2` (PatternFly 5) theme with `resources/css/firstrfp.css` plus a logo, favicon and ridge background; the FreeMarker
+templates are untouched. The colour tokens are copies of the SPA's `frontend/src/styles/theme.css` (a vitest test fails if
+they drift). The login pages follow the **operating system's light/dark preference** (`prefers-color-scheme`): Keycloak is
+another origin than the SPA, so the SPA's own toggle choice cannot be shared. No JavaScript, no remote fonts or images.
+
+Editing: the directory is bind-mounted read-only into the container and `start-dev` disables theme caching, so a CSS edit
+shows on a browser reload. Changing `theme.properties` or `messages/` also needs only a reload in dev; changing the realm
+JSON (e.g. `loginTheme`) needs the container recreated: `docker compose -p rfi-portal --profile app up -d --force-recreate keycloak`
+(re-imports the realm from `keycloak/rfi-realm.json`; seeded users return, users created since are lost). Only the email
+templates are not themed (Keycloak's default emails are sent).
+
 ## Deploy to Docker Desktop
 
 Runs the whole stack (Postgres, Keycloak, Mailpit, ClamAV, backend, frontend) in containers. **This is a DEV-grade

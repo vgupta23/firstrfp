@@ -1,5 +1,8 @@
 {
   "realm": "rfi",
+  "displayName": "FirstRFP",
+  "displayNameHtml": "FirstRFP",
+  "loginTheme": "firstrfp",
   "enabled": true,
   "registrationAllowed": false,
   "loginWithEmailAllowed": true,

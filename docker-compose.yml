@@ -35,6 +35,8 @@ services:
       - "127.0.0.1:8180:8080"
     volumes:
       - ./keycloak/rfi-realm.json:/opt/keycloak/data/import/rfi-realm.json:ro
+      # FirstRFP login theme (start-dev disables theme caching, so CSS edits show on reload)
+      - ./keycloak/themes/firstrfp:/opt/keycloak/themes/firstrfp:ro
     depends_on:
       - mailpit
     healthcheck:
