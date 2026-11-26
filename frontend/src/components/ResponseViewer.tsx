@@ -3,6 +3,7 @@ import { Survey } from 'survey-react-ui';
 import 'survey-core/survey-core.css';
 import { createSafeModel } from '../survey/safeSurvey';
 import { parseObject } from './surveyJson';
+import { useSurveyTheme } from '../survey/surveyTheme';
 import { installFileHandlers } from './SurveyFileUpload';
 
 interface Props {
@@ -18,6 +19,7 @@ export default function ResponseViewer({ surveyJson, answersJson }: Props) {
     m.data = parseObject(answersJson);
     return m;
   }, [surveyJson, answersJson]);
+  useSurveyTheme(model);
   // Uploaded files are shown through authenticated downloads (blob URLs), never via stored URLs.
   useEffect(() => installFileHandlers(model, {}).dispose, [model]);
   return (

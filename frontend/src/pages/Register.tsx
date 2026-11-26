@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { RegistrationError, registerVendor } from '../api/vendor';
+import { Logo } from '../components/Logo';
+import { DuneHero } from '../components/DuneHero';
+import { ThemeToggle } from '../theme/ThemeToggle';
 import { ProfileFields } from './vendor/ProfileFields';
 import { emptyForm, serverErrors, toRegistration, validateForm, type FormErrors } from './vendor/profileForm';
 
@@ -14,6 +17,21 @@ function failureMessage(e: unknown): string {
     if (e.status === 400) return 'Some details need attention. Please correct the highlighted fields.';
   }
   return 'Something went wrong. Please try again.';
+}
+
+function PublicShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="public-wrap">
+      <div className="public-top">
+        <Logo size={40} showWordmark />
+        <ThemeToggle />
+      </div>
+      <DuneHero large />
+      <main className="public">
+        <div className="public-card">{children}</div>
+      </main>
+    </div>
+  );
 }
 
 export function Register() {
@@ -58,20 +76,20 @@ export function Register() {
 
   if (done) {
     return (
-      <main className="public">
+      <PublicShell>
         <h1>Vendor registration</h1>
-        <p role="status" className="banner">
+        <p role="status" className="banner banner-ok">
           {CONFIRMATION}
         </p>
         <p>
           <Link to="/">Back to sign in</Link>
         </p>
-      </main>
+      </PublicShell>
     );
   }
 
   return (
-    <main className="public">
+    <PublicShell>
       <h1>Vendor registration</h1>
       <p className="muted">Fields marked * are required. You will set your password after verifying your email.</p>
       <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate aria-label="Vendor registration">
@@ -95,6 +113,6 @@ export function Register() {
           Register
         </button>
       </form>
-    </main>
+    </PublicShell>
   );
 }

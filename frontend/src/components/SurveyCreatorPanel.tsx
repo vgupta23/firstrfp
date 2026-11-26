@@ -47,5 +47,10 @@ export default function SurveyCreatorPanel({ json, readOnly, onChange }: Props) 
     creator.JSON = json;
   }, [creator, json]);
 
-  return <SurveyCreatorComponent creator={creator} />;
+  // The Creator keeps its default light look inside a bordered "paper" container (see theme.css .creator-paper).
+  return (
+    <div className="creator-paper">
+      <SurveyCreatorComponent creator={creator} />
+    </div>
+  );
 }

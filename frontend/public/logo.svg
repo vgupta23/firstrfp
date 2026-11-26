@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 64" width="330" height="64" role="img" aria-label="FirstRFP">
+  <title>FirstRFP</title>
+  <style>
+    :root { --sky-top: #0f2557; --sky-bottom: #3f78e6; --back: #9cc4ff; --mid: #5f9bf5; --front: #1c3f9e; --sun: #f0c77a; --name: #0e1a2e; --rfp: #1d4ed8; --tag: #44546d; }
+    @media (prefers-color-scheme: dark) { :root { --name: #e8eefb; --rfp: #8dbbff; --tag: #a3b3d1; } }
+    .name { font: 800 30px system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; letter-spacing: -0.5px; fill: var(--name); }
+    .rfp { fill: var(--rfp); }
+    .tag { font: 500 12px system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; fill: var(--tag); }
+  </style>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--sky-top)"/>
+      <stop offset="1" stop-color="var(--sky-bottom)"/>
+    </linearGradient>
+    <clipPath id="c"><rect width="64" height="64" rx="15"/></clipPath>
+  </defs>
+  <g clip-path="url(#c)">
+    <rect width="64" height="64" fill="url(#sky)"/>
+    <circle cx="42" cy="22" r="8.5" fill="var(--sun)"/>
+    <path d="M0 40 C10 30 20 31 30 37 C40 43 52 33 64 30 L64 64 L0 64Z" fill="var(--back)"/>
+    <path d="M0 48 C12 40 22 42 34 48 C44 53 54 44 64 42 L64 64 L0 64Z" fill="var(--mid)"/>
+    <path d="M0 56 C14 51 26 53 38 57 C48 60 58 54 64 53 L64 64 L0 64Z" fill="var(--front)"/>
+  </g>
+  <text class="name" x="76" y="34">First<tspan class="rfp">RFP</tspan></text>
+  <text class="tag" x="77" y="53">Where buyers and suppliers meet</text>
+</svg>

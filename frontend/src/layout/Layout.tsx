@@ -2,6 +2,9 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { isActivelyQualified, useVendorProfile } from '../pages/vendor/common';
 import { ADMIN, LEGAL, SME, VENDOR } from '../auth/roles';
+import { Logo } from '../components/Logo';
+import { DuneHero } from '../components/DuneHero';
+import { ThemeToggle } from '../theme/ThemeToggle';
 
 export const VENDORS_STAFF = [LEGAL, ADMIN];
 
@@ -63,9 +66,10 @@ export function Layout() {
   return (
     <div className="layout">
       <header className="topbar">
-        <span className="app-name">RFI Portal</span>
+        <Logo size={34} showWordmark />
         <span className="topbar-user">
-          {user && <span>{user.email}</span>}
+          <ThemeToggle />
+          {user && <span className="topbar-email">{user.email}</span>}
           {user && (
             <button type="button" onClick={logout}>
               Log out
@@ -86,6 +90,7 @@ export function Layout() {
         </ul>
       </nav>
       <main className="content">
+        <DuneHero />
         <Outlet />
       </main>
     </div>

@@ -3,6 +3,7 @@ import { Survey } from 'survey-react-ui';
 import 'survey-core/survey-core.css';
 import { createSafeModel } from '../survey/safeSurvey';
 import { parseObject } from './surveyJson';
+import { useSurveyTheme } from '../survey/surveyTheme';
 import { installFileHandlers, type FileHandlers } from './SurveyFileUpload';
 
 interface Props {
@@ -50,6 +51,8 @@ export default function SurveyRespond({
     // The model is built once per survey; later mode changes are applied below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [surveyJson]);
+
+  useSurveyTheme(model);
 
   const handlers = useRef<FileHandlers | null>(null);
   useEffect(() => {
