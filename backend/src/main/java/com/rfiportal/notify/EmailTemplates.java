@@ -84,6 +84,29 @@ public final class EmailTemplates {
         return new Email(subject, b.toString());
     }
 
+    /** Tells the RFI creator about a new vendor question (truncated); the asker is not named. */
+    public static Email clarificationAsked(RfiRef rfi, String question, String baseUrl) {
+        String subject = PREFIX + "New clarification question for " + headerSafe(rfi.number());
+        StringBuilder b = new StringBuilder();
+        b.append("RFI ").append(rfi.number()).append(" - ").append(rfi.title()).append("\n\n");
+        b.append("A vendor asked a question:\n\n").append(truncate(question, 1000, "\u2026")).append("\n\n");
+        b.append("Answer it on the RFI page:\n").append(staffLink(rfi, baseUrl)).append("\n");
+        return new Email(subject, b.toString());
+    }
+
+    /** Tells qualified vendors about a published clarification: the PUBLIC question and the answer, never the asker. */
+    public static Email clarificationPublished(RfiRef rfi, String publicQuestion, String answer, String baseUrl) {
+        String subject = PREFIX + "Clarification published for " + headerSafe(rfi.number());
+        StringBuilder b = new StringBuilder();
+        b.append("RFI ").append(rfi.number()).append(" - ").append(rfi.title()).append("\n\n");
+        b.append("Question:\n").append(truncate(publicQuestion, MAX_ADDENDUM_BODY, "\u2026read the full text in the portal"))
+                .append("\n\n");
+        b.append("Answer:\n").append(truncate(answer, MAX_ADDENDUM_BODY, "\u2026read the full text in the portal"))
+                .append("\n\n");
+        b.append(vendorLink(rfi, baseUrl)).append("\n");
+        return new Email(subject, b.toString());
+    }
+
     public static Email published(RfiRef rfi, String baseUrl) {
         return rfiMail(rfi, "published and open for responses", "You are invited to respond.", vendorLink(rfi, baseUrl), null);
     }
@@ -161,17 +184,21 @@ public final class EmailTemplates {
         return new Email(subject, b.toString());
     }
 
-    /** At most 2,000 characters, never cutting a surrogate pair in half. */
     private static String truncate(String body) {
+        return truncate(body, MAX_ADDENDUM_BODY, "\u2026read the full addendum in the portal");
+    }
+
+    /** At most max characters, never cutting a surrogate pair in half. */
+    private static String truncate(String body, int max, String suffix) {
         String text = body == null ? "" : body;
-        if (text.length() <= MAX_ADDENDUM_BODY) {
+        if (text.length() <= max) {
             return text;
         }
-        int end = MAX_ADDENDUM_BODY;
+        int end = max;
         if (Character.isHighSurrogate(text.charAt(end - 1))) {
             end--;
         }
-        return text.substring(0, end) + "\u2026read the full addendum in the portal";
+        return text.substring(0, end) + suffix;
     }
 
     private static String staffLink(RfiRef rfi, String baseUrl) { return base(baseUrl) + "/rfis/" + rfi.id(); }

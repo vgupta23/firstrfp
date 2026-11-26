@@ -4,6 +4,8 @@ import com.rfiportal.keycloak.KeycloakAdminClient;
 import com.rfiportal.notify.DomainEvents.AddendumPublished;
 import com.rfiportal.notify.DomainEvents.AddendumReturned;
 import com.rfiportal.notify.DomainEvents.AddendumSubmitted;
+import com.rfiportal.notify.DomainEvents.ClarificationAnswered;
+import com.rfiportal.notify.DomainEvents.ClarificationAsked;
 import com.rfiportal.notify.DomainEvents.DeadlineReminders;
 import com.rfiportal.notify.DomainEvents.ResponseSubmitted;
 import com.rfiportal.notify.DomainEvents.RfiApproved;
@@ -15,6 +17,8 @@ import com.rfiportal.notify.DomainEvents.VendorQualified;
 import com.rfiportal.notify.DomainEvents.VendorRejected;
 import com.rfiportal.notify.EmailTemplates.Email;
 import com.rfiportal.notify.EmailTemplates.RfiRef;
+import com.rfiportal.qa.Clarification;
+import com.rfiportal.qa.ClarificationRepository;
 import com.rfiportal.rfi.Addendum;
 import com.rfiportal.rfi.AddendumRepository;
 import com.rfiportal.rfi.Rfi;
@@ -65,6 +69,7 @@ public class NotificationService {
     private final KeycloakAdminClient keycloak;
     private final RfiRepository rfis;
     private final AddendumRepository addenda;
+    private final ClarificationRepository clarifications;
     private final VendorRepository vendors;
     private final UserRepository users;
     private final JdbcTemplate jdbc;
@@ -75,7 +80,7 @@ public class NotificationService {
     private final ThreadPoolTaskExecutor pool;
 
     public NotificationService(JavaMailSender mailSender, KeycloakAdminClient keycloak, RfiRepository rfis,
-            AddendumRepository addenda, VendorRepository vendors, UserRepository users, JdbcTemplate jdbc, ReminderLogRepository reminderLog,
+            AddendumRepository addenda, ClarificationRepository clarifications, VendorRepository vendors, UserRepository users, JdbcTemplate jdbc, ReminderLogRepository reminderLog,
             @Value("${rfi.public-base-url:http://localhost:5173}") String baseUrl,
             @Value("${rfi.notify.from:no-reply@rfi-portal.local}") String from,
             @Value("${rfi.notify.async:true}") boolean async,
@@ -85,6 +90,7 @@ public class NotificationService {
         this.keycloak = keycloak;
         this.rfis = rfis;
         this.addenda = addenda;
+        this.clarifications = clarifications;
         this.vendors = vendors;
         this.users = users;
         this.jdbc = jdbc;
@@ -206,6 +212,35 @@ public class NotificationService {
                 EmailTemplates::addendumPublished, rfi -> vendorEmails("v.status = 'QUALIFIED'", null)));
         dispatch("AddendumApproved", e.addendumId(),
                 () -> forAddendum(e.rfiId(), e.addendumId(), EmailTemplates::addendumApproved, this::creatorEmail));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(ClarificationAsked e) {
+        dispatch("ClarificationAsked", e.clarificationId(), () -> {
+            Rfi rfi = rfis.findById(e.rfiId()).orElseThrow(() -> new IllegalStateException("RFI not found"));
+            Clarification c = clarifications.findById(e.clarificationId())
+                    .orElseThrow(() -> new IllegalStateException("Clarification not found"));
+            return new Outgoing(EmailTemplates.clarificationAsked(ref(rfi), c.getQuestionText(), baseUrl), creatorEmail(rfi));
+        });
+    }
+
+    /** One batch to every qualified vendor (sent per recipient); edits of a published answer send nothing. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void on(ClarificationAnswered e) {
+        if (!e.firstPublication()) {
+            return;
+        }
+        dispatch("ClarificationAnswered", e.clarificationId(), () -> {
+            Rfi rfi = rfis.findById(e.rfiId()).orElseThrow(() -> new IllegalStateException("RFI not found"));
+            Clarification c = clarifications.findById(e.clarificationId())
+                    .orElseThrow(() -> new IllegalStateException("Clarification not found"));
+            return new Outgoing(EmailTemplates.clarificationPublished(ref(rfi), c.getPublicQuestionText(),
+                    c.getAnswerText(), baseUrl), vendorEmails("v.status = 'QUALIFIED'", null));
+        });
+    }
+
+    private static RfiRef ref(Rfi rfi) {
+        return new RfiRef(rfi.getId(), rfi.getRfiNumber(), rfi.getTitle(), null);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

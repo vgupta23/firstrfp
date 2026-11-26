@@ -20,6 +20,10 @@ public final class DomainEvents {
     public record AddendumReturned(UUID rfiId, UUID addendumId) {}
     /** Published (approved) addendum: every qualified vendor is told; the RFI creator too. */
     public record AddendumPublished(UUID rfiId, UUID addendumId) {}
+    /** A vendor asked a question; only the RFI creator is told. */
+    public record ClarificationAsked(UUID rfiId, UUID clarificationId) {}
+    /** An answer was published; vendors are emailed only when firstPublication (first answer or republish after unpublish). */
+    public record ClarificationAnswered(UUID rfiId, UUID clarificationId, boolean firstPublication) {}
     public record VendorQualified(UUID vendorId) {}
     public record VendorRejected(UUID vendorId) {}
 }

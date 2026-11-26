@@ -147,4 +147,24 @@ class EmailTemplatesTest {
                 new EmailTemplates.AddendumRef(2, "A", "B", null, "Fix section 2"), BASE);
         assertThat(r.body()).contains("Fix section 2").contains(BASE + "/rfis/" + id);
     }
+
+    @Test
+    void clarificationAsked_truncatesQuestion_staffLink_headerSafeSubject() {
+        Email e = EmailTemplates.clarificationAsked(rfi("T\r\nBcc: x@evil.test", null), "q".repeat(1500) + "\r\nBcc: y", BASE);
+        assertThat(e.subject()).startsWith("[RFI Portal] New clarification question for RFI-2026-0007")
+                .doesNotContain("\r").doesNotContain("\n");
+        assertThat(e.body()).contains(BASE + "/rfis/" + id).contains("q".repeat(1000)).doesNotContain("q".repeat(1001));
+    }
+
+    @Test
+    void clarificationPublished_truncatesBoth_surrogateSafe_vendorLink_noAsker() {
+        String emoji = "\uD83D\uDE00";
+        String q = "a".repeat(1999) + emoji + "tail";
+        Email e = EmailTemplates.clarificationPublished(rfi("T", null), q, "b".repeat(2500), BASE);
+        assertThat(e.subject()).isEqualTo("[RFI Portal] Clarification published for RFI-2026-0007");
+        assertThat(e.body()).contains(BASE + "/vendor/rfis/" + id).contains("a".repeat(1999))
+                .doesNotContain("tail").doesNotContain("b".repeat(2001)).contains("b".repeat(2000));
+        assertThat(e.body().chars().filter(ch -> Character.isHighSurrogate((char) ch)).count())
+                .isEqualTo(e.body().chars().filter(ch -> Character.isLowSurrogate((char) ch)).count());
+    }
 }
