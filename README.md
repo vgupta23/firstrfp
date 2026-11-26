@@ -63,6 +63,13 @@ environment: build a production realm without seeded users or credentials.
 
 ### Sessions, tokens, passwords
 
+Browser SSO sessions are cookie-based: after the first login (with OTP) the Keycloak SSO cookie lets the SPA obtain new
+tokens silently until the idle (30 min) or maximum (10 h) limit, without asking for OTP again. Changing a user's roles
+or disabling them ends their sessions. Direct grants (password grant) are disabled for the realm's `admin-cli` and SPA
+clients, because the direct-grant flow only asks for OTP when the user already has one and would bypass the browser
+flow. As a second line of defence the API only accepts access tokens whose `azp` claim is in `rfi.security.allowed-azp`
+(env `RFI_ALLOWED_AZP`, default `rfi-portal-spa`); tokens of `admin-cli`, service accounts or any other client are rejected.
+
 Access token 5 min, SSO session idle 30 min, SSO session maximum 10 h. Brute-force detection is on (5 failures, then a
 wait that grows by 60 s per failure up to 15 min). Realm password policy: `length(12) and notUsername`. The dev seed
 password `REDACTED` does not satisfy it: the seed users are imported with a pre-computed hash (Keycloak applies the

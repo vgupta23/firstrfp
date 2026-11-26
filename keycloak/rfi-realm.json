@@ -57,6 +57,18 @@
       "standardFlowEnabled": false,
       "clientAuthenticatorType": "client-secret",
       "secret": "REDACTED-SECRET"
+    },
+    {
+      "clientId": "admin-cli",
+      "name": "${client_admin-cli}",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "protocol": "openid-connect"
     }
   ],
   "users": [
@@ -714,7 +726,7 @@
           "requirement": "REQUIRED",
           "priority": 10,
           "userSetupAllowed": false,
-          "authenticatorConfig": "sme_role-condition"
+          "authenticatorConfig": "otp-sme_role-sme_role"
         },
         {
           "authenticator": "auth-otp-form",
@@ -738,7 +750,7 @@
           "requirement": "REQUIRED",
           "priority": 10,
           "userSetupAllowed": false,
-          "authenticatorConfig": "legal_role-condition"
+          "authenticatorConfig": "otp-legal_role-legal_role"
         },
         {
           "authenticator": "conditional-user-role",
@@ -746,7 +758,7 @@
           "requirement": "REQUIRED",
           "priority": 20,
           "userSetupAllowed": false,
-          "authenticatorConfig": "not-sme_role-condition"
+          "authenticatorConfig": "otp-legal_role-not-sme_role"
         },
         {
           "authenticator": "auth-otp-form",
@@ -770,7 +782,7 @@
           "requirement": "REQUIRED",
           "priority": 10,
           "userSetupAllowed": false,
-          "authenticatorConfig": "admin_role-condition"
+          "authenticatorConfig": "otp-admin_role-admin_role"
         },
         {
           "authenticator": "conditional-user-role",
@@ -778,7 +790,7 @@
           "requirement": "REQUIRED",
           "priority": 20,
           "userSetupAllowed": false,
-          "authenticatorConfig": "not-sme_role-condition"
+          "authenticatorConfig": "otp-admin_role-not-sme_role"
         },
         {
           "authenticator": "conditional-user-role",
@@ -786,7 +798,7 @@
           "requirement": "REQUIRED",
           "priority": 30,
           "userSetupAllowed": false,
-          "authenticatorConfig": "not-legal_role-condition"
+          "authenticatorConfig": "otp-admin_role-not-legal_role"
         },
         {
           "authenticator": "auth-otp-form",
@@ -812,45 +824,45 @@
       }
     },
     {
-      "alias": "sme_role-condition",
-      "config": {
-        "condUserRole": "sme_role",
-        "negate": "false"
-      }
-    },
-    {
-      "alias": "legal_role-condition",
-      "config": {
-        "condUserRole": "legal_role",
-        "negate": "false"
-      }
-    },
-    {
-      "alias": "not-sme_role-condition",
+      "alias": "otp-legal_role-not-sme_role",
       "config": {
         "condUserRole": "sme_role",
         "negate": "true"
       }
     },
     {
-      "alias": "admin_role-condition",
+      "alias": "otp-admin_role-not-sme_role",
+      "config": {
+        "condUserRole": "sme_role",
+        "negate": "true"
+      }
+    },
+    {
+      "alias": "otp-legal_role-legal_role",
+      "config": {
+        "condUserRole": "legal_role",
+        "negate": "false"
+      }
+    },
+    {
+      "alias": "otp-admin_role-not-legal_role",
+      "config": {
+        "condUserRole": "legal_role",
+        "negate": "true"
+      }
+    },
+    {
+      "alias": "otp-admin_role-admin_role",
       "config": {
         "condUserRole": "admin_role",
         "negate": "false"
       }
     },
     {
-      "alias": "not-sme_role-condition",
+      "alias": "otp-sme_role-sme_role",
       "config": {
         "condUserRole": "sme_role",
-        "negate": "true"
-      }
-    },
-    {
-      "alias": "not-legal_role-condition",
-      "config": {
-        "condUserRole": "legal_role",
-        "negate": "true"
+        "negate": "false"
       }
     }
   ],
