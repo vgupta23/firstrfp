@@ -16,10 +16,10 @@
 
   --radius-sm: 4px; --radius-md: 8px; --radius-lg: 14px;
 
-  --bg: #f3f7fc;
+  --bg: #f8f5f1;
   --surface: #ffffff;
-  --surface-2: #eaf1fa;
-  --border: #d2ddec;
+  --surface-2: #f1ece6;
+  --border: #e0d9cf;
   --border-strong: #6f819c;
   --text: #0e1a2e;
   --text-muted: #44546d;
@@ -31,8 +31,12 @@
   --primary-bg-hover: #1e40af;
   --on-primary: #ffffff;
   --danger-solid: #b91c1c;
-  --accent-text: #8a5a0c;
+  --accent-text: #9a3412;
   --focus-ring-color: #1d4ed8;
+
+  /* warm accent (light only; same values and roles as the SPA, see frontend/src/styles/theme.css) */
+  --accent: #ea580c; --accent-strong: #c2410c; --accent-strong-hover: #9a3412; --accent-soft: #ffedd5; --accent-border: #f2b27d;
+  --on-accent: #ffffff; --accent-sun: #fb923c; --hero-warm: #f4a261;
 
   --success-fg: #14532d; --success-bg: #dcfce7; --success-border: #7bcf98;
   --warning-fg: #6b3a05; --warning-bg: #fef3c7; --warning-border: #e3b94f;
@@ -337,3 +341,23 @@ input.pf-v5-c-form-control { padding: 0.5rem 0.75rem; width: 100%; }
   color: var(--text-muted);
 }
 #kc-supplier-register a { font-weight: 600; }
+
+/* ---------- warm accents (light only: nothing here applies when the OS prefers dark) ---------- */
+@media not (prefers-color-scheme: dark) {
+  /* the hero gradient flows from blue into a warm orange at the far corner */
+  .pf-v5-c-login {
+    background-image:
+      url("../img/ridges.svg"),
+      linear-gradient(160deg, var(--hero-from) 0%, var(--hero-to) 62%, var(--hero-warm) 100%);
+  }
+  /* card top strip: blue into orange (was blue into sand) */
+  .pf-v5-c-login__main { border-top: 0; }
+  .pf-v5-c-login__main::before { height: 5px; background: linear-gradient(90deg, var(--hero-from), var(--primary-400) 55%, var(--accent-sun)); }
+  /* "Register your company" is the secondary call to action: filled orange, white text; Sign in stays blue */
+  #kc-supplier-register a, #kc-supplier-register a:link, #kc-supplier-register a:visited {
+    display: inline-block; margin-top: 0.5rem; padding: 0.5rem 1rem; border-radius: var(--radius-md);
+    background: var(--accent-strong); color: var(--on-accent); text-decoration: none;
+  }
+  #kc-supplier-register a:hover, #kc-supplier-register a:focus { background: var(--accent-strong-hover); color: var(--on-accent); }
+  #kc-supplier-register { border-top-color: var(--accent-border); }
+}

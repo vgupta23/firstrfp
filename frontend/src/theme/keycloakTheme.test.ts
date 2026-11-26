@@ -70,6 +70,27 @@ describe('keycloak theme tokens stay in sync with the SPA', () => {
   });
 });
 
+describe('keycloak warm accent (light only)', () => {
+  const orange = ['--accent', '--accent-strong', '--accent-strong-hover', '--accent-soft', '--accent-border', '--on-accent', '--accent-sun', '--hero-warm', '--accent-text'];
+  it.each(orange)('%s equals the SPA light value', (t) => {
+    expect(light[t], t).toBe(spaLight[t]);
+  });
+  it('the keycloak dark block defines no orange tokens other than the original sand --accent-text', () => {
+    for (const k of Object.keys(dark)) expect(k, k).not.toMatch(/^--(accent(?!-text$)|on-accent|hero-warm)/);
+    expect(dark['--accent-text']).toBe(spaDark['--accent-text']);
+  });
+  it('orange rules live inside @media not (prefers-color-scheme: dark)', () => {
+    const tail = css.split('/* ---------- warm accents')[1] ?? '';
+    expect(tail).toMatch(/^[^\n]*\n@media not \(prefers-color-scheme: dark\)/);
+    expect(tail).toContain('#kc-supplier-register a');
+  });
+  it('orange text and filled buttons reach AA', () => {
+    for (const [fg, bg] of [['--on-accent', '--accent-strong'], ['--on-accent', '--accent-strong-hover'], ['--accent-text', '--accent-soft']] as const)
+      expect(ratio(light[fg], light[bg]), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(light['--accent'], light['--surface'])).toBeGreaterThanOrEqual(3);
+  });
+});
+
 const PAIRS: Array<[string, string, number]> = [
   ['--text', '--surface', 4.5], ['--text-muted', '--surface', 4.5], ['--text', '--surface-2', 4.5],
   ['--link', '--surface', 4.5], ['--link', '--surface-2', 4.5],

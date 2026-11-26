@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 64" width="330" height="64" role="img" aria-label="FirstRFP">
   <title>FirstRFP</title>
   <style>
-    :root { --sky-top: #0f2557; --sky-bottom: #3f78e6; --back: #9cc4ff; --mid: #5f9bf5; --front: #1c3f9e; --sun: #f0c77a; --name: #0e1a2e; --rfp: #1d4ed8; --tag: #44546d; }
-    @media (prefers-color-scheme: dark) { :root { --name: #e8eefb; --rfp: #8dbbff; --tag: #a3b3d1; } }
+    :root { --sky-top: #0f2557; --sky-bottom: #3f78e6; --back: #9cc4ff; --mid: #5f9bf5; --front: #1c3f9e; --sun: #fb923c; --name: #0e1a2e; --rfp: #1d4ed8; --tag: #44546d; }
+    @media (prefers-color-scheme: dark) { :root { --sun: #f0c77a; --name: #e8eefb; --rfp: #8dbbff; --tag: #a3b3d1; } }
     .name { font: 800 30px system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; letter-spacing: -0.5px; fill: var(--name); }
     .rfp { fill: var(--rfp); }
     .tag { font: 500 12px system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; fill: var(--tag); }

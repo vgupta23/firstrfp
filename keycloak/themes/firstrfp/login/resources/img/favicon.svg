@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <title>FirstRFP</title>
   <style>
-    :root { --sky-top: #0f2557; --sky-bottom: #3f78e6; --back: #9cc4ff; --mid: #5f9bf5; --front: #1c3f9e; --sun: #f0c77a; }
-    @media (prefers-color-scheme: dark) { :root { --sky-top: #0b1d47; --sky-bottom: #3469d6; --back: #8fb9fb; --mid: #5a93ee; --front: #18378a; } }
+    :root { --sky-top: #0f2557; --sky-bottom: #3f78e6; --back: #9cc4ff; --mid: #5f9bf5; --front: #1c3f9e; --sun: #fb923c; }
+    @media (prefers-color-scheme: dark) { :root { --sun: #f0c77a; --sky-top: #0b1d47; --sky-bottom: #3469d6; --back: #8fb9fb; --mid: #5a93ee; --front: #18378a; } }
   </style>
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
