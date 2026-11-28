@@ -73,7 +73,7 @@ All of these listen on your own machine only (`127.0.0.1`); nobody else on your 
 | Memory (RAM) | the running stack used about 3.3 GiB in total on the test machine (Keycloak about 1.6, ClamAV about 1.0, backend about 0.6; ClamAV is capped at 3 GiB by `mem_limit: 3g`). Give Docker **at least 6 GB**, 8 GB if you also build while other things run. |
 | CPU | 2 cores work; 4 are comfortable. Keycloak and the builds use the most CPU. |
 | Disk | about 10 GB free: images, the build cache (several GB on the test machine) and the data volumes (about 220 MB). |
-| Apple Silicon note | the ClamAV image `clamav/clamav:1.4.7` is published for `linux/amd64` only (checked with `docker buildx imagetools inspect`), so on an Apple Silicon Mac it runs under emulation. Docker prints a platform warning; this is expected, and it is one reason the first ClamAV start is slow. |
+| Apple Silicon note | the ClamAV image `clamav/clamav:1.4.7` is published for `linux/amd64` only (checked with `docker buildx imagetools inspect`), so on an Apple Silicon Mac it runs under emulation. Docker prints a platform warning; this is expected, and it is one reason the first ClamAV start is slow. The same applies to any ARM machine (for example a Linux or Windows ARM computer): the image is amd64-only, so Docker must be able to emulate it, which Docker Desktop does by default. |
 
 ### Requirements checklist
 
@@ -172,7 +172,7 @@ docker compose -p rfi-portal --profile app ps
 docker compose -p rfi-portal --profile app logs -f backend
 ```
 
-(Press `Ctrl+C` to stop watching the log; the services keep running.) You are ready when the STATUS column of `ps` shows `healthy` for all six services: `postgres`, `mailpit`, `keycloak`, `clamav`, `backend` and `frontend`. The order is automatic: the backend waits for Postgres, Keycloak and ClamAV to be healthy, and the frontend waits for the backend. So on the first run `backend` and `frontend` may be missing or `starting` for several minutes while ClamAV downloads its signatures (`clamav` shows `starting`). That is normal. The backend log ends with a line saying it started (`Started ... in ... seconds`).
+(Press `Ctrl+C` to stop watching the log; the services keep running.) You are ready when the STATUS column of `ps` shows `healthy` for all six services (a seventh entry, `keycloak-db-init`, is a one-time setup step that creates Keycloak's database and then shows `Exited (0)`; that is success, not a failure): `postgres`, `mailpit`, `keycloak`, `clamav`, `backend` and `frontend`. The order is automatic: the backend waits for Postgres, Keycloak and ClamAV to be healthy, and the frontend waits for the backend. So on the first run `backend` and `frontend` may be missing or `starting` for several minutes while ClamAV downloads its signatures (`clamav` shows `starting`). That is normal. The backend log ends with a line saying it started (`Started ... in ... seconds`).
 
 If it doesn't work:
 - `required variable POSTGRES_PASSWORD is missing a value: run scripts/gen-env.sh`: step 4 was not done in this folder. Run it, then repeat step 5.
@@ -197,7 +197,7 @@ Open the file `DEFAULTS.md` in the project folder with any text editor (`cat DEF
 - the Keycloak admin console login (a separate account from the portal `admin`) and the service-account secret.
 
 Set up the authenticator app once (all three staff accounts share the same secret, so one entry works for all of them):
-1. If PNG QR codes were created (`local-defaults/totp-admin.png`; only when `qrencode` is installed, e.g. `brew install qrencode` then run `scripts/gen-env.sh` again), open the image and scan it with the app.
+1. If PNG QR codes were created (`local-defaults/totp-admin.png`), open the image and scan it with the app. They are only created when a QR tool is available: install `qrencode` (e.g. `brew install qrencode`) or the Python module (`python3 -m venv ~/qrvenv && ~/qrvenv/bin/pip install "qrcode[pil]"`, then run `~/qrvenv/bin/python` as the interpreter for the script: `~/qrvenv/bin/python -c "import qrcode,sys;qrcode.make(open('local-defaults/totp-admin.txt').read().strip()).save('local-defaults/totp-admin.png')"`). With `qrencode`, simply run `scripts/gen-env.sh` again.
 2. Otherwise use manual entry, which works in every app: choose "Enter a setup key" (or "Add manually"), type any account name such as `FirstRFP`, paste the **base32 secret from `DEFAULTS.md`**, and choose a **time-based** key. The app then shows a six-digit code that changes every 30 seconds.
 3. The same secret is also inside the link in `local-defaults/totp-admin.txt` (the part after `secret=`), for apps that accept an `otpauth://` link.
 

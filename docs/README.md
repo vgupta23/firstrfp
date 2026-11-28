@@ -11,6 +11,7 @@
 | [development.md](development.md) | Repo layout, running and testing, conventions, adding endpoints and migrations, troubleshooting |
 | [../README.md](../README.md) | Product intro, step-by-step install playbook, third-party licensing, deployment, virus scanning and security operations |
 | [superpowers/](superpowers/specs/2026-11-25-rfi-portal-design.md) | Original design, plan, brainstorming and build report (history; the code and these documents win where they differ) |
+| [superpowers/reports/](superpowers/reports/) | Build time report (per task) and AI cost report (tokens and dollars by role and task) |
 | [ui-theming.md](ui-theming.md) | Colors and theming: token roles, light/dark, where the warm orange accent is used, contrast guarantees |
 | [ui-preview/](ui-preview/) | Screenshots of the application and the Keycloak theme |
 
